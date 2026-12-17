@@ -1,19 +1,27 @@
 import * as SQLite from 'expo-sqlite'
 
-let dbInstance = null
+let dbPromise = null
 
 async function getDb() {
-  if (!dbInstance) {
-    dbInstance = await SQLite.openDatabaseAsync('isohome.db')
+  if (!dbPromise) {
+    dbPromise = SQLite.openDatabaseAsync('isohome.db')
   }
-  return dbInstance
+
+  try {
+    return await dbPromise
+  } catch (error) {
+    dbPromise = null
+    throw error
+  }
 }
 
 export async function initDatabase() {
-  const db = await getDb()
+  try {
+    const db = await getDb()
 
-  await db.execAsync(`
+    await db.execAsync(`
     PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS app_state (
       id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -40,22 +48,35 @@ export async function initDatabase() {
       FOREIGN KEY (session_id) REFERENCES workout_sessions (id) ON DELETE CASCADE
     );
   `)
+  } catch (error) {
+    console.error('Falha ao inicializar o banco de dados', error)
+    throw error
+  }
 }
 
 export async function getCycleState() {
-  const db = await getDb()
-  const row = await db.getFirstAsync(
-    'SELECT current_week, last_workout FROM app_state WHERE id = 1'
-  )
-  return row || { current_week: 1, last_workout: null }
+  try {
+    const db = await getDb()
+    const row = await db.getFirstAsync(
+      'SELECT current_week, last_workout FROM app_state WHERE id = 1'
+    )
+    return row || { current_week: 1, last_workout: null }
+  } catch (error) {
+    console.error('Falha ao ler o estado do ciclo', error)
+    throw error
+  }
 }
 
 export async function updateCurrentWeek(week) {
-  const db = await getDb()
-  await db.runAsync(
-    'UPDATE app_state SET current_week = ? WHERE id = 1',
-    [week]
-  )
+  try {
+    const db = await getDb()
+    await db.runAsync('UPDATE app_state SET current_week = ? WHERE id = 1', [
+      week,
+    ])
+  } catch (error) {
+    console.error('Falha ao atualizar a semana atual', error)
+    throw error
+  }
 }
 
 export async function saveWorkoutSession({
@@ -63,39 +84,52 @@ export async function saveWorkoutSession({
   weekNumber,
   completedSetsMap,
 }) {
-  const db = await getDb()
-  const entries = Object.entries(completedSetsMap)
-  const totalSets = entries.reduce((acc, [, list]) => acc + list.length, 0)
-  const completedAt = new Date().toISOString()
+  try {
+    const db = await getDb()
+    const entries = Object.entries(completedSetsMap)
+    const totalSets = entries.reduce((acc, [, list]) => acc + list.length, 0)
+    const completedAt = new Date().toISOString()
+    let sessionId = null
 
-  const result = await db.runAsync(
-    'INSERT INTO workout_sessions (workout_type, week_number, total_sets, completed_at) VALUES (?, ?, ?, ?)',
-    [workoutType, weekNumber, totalSets, completedAt]
-  )
-
-  const sessionId = result.lastInsertRowId
-
-  for (const [exerciseId, setNumbers] of entries) {
-    for (const setNumber of setNumbers) {
-      await db.runAsync(
-        'INSERT INTO set_logs (session_id, exercise_id, set_number) VALUES (?, ?, ?)',
-        [sessionId, exerciseId, setNumber]
+    await db.withTransactionAsync(async () => {
+      const result = await db.runAsync(
+        'INSERT INTO workout_sessions (workout_type, week_number, total_sets, completed_at) VALUES (?, ?, ?, ?)',
+        [workoutType, weekNumber, totalSets, completedAt]
       )
-    }
+
+      sessionId = result.lastInsertRowId
+
+      for (const [exerciseId, setNumbers] of entries) {
+        for (const setNumber of setNumbers) {
+          await db.runAsync(
+            'INSERT INTO set_logs (session_id, exercise_id, set_number) VALUES (?, ?, ?)',
+            [sessionId, exerciseId, setNumber]
+          )
+        }
+      }
+
+      await db.runAsync(
+        'UPDATE app_state SET last_workout = ?, current_week = ? WHERE id = 1',
+        [workoutType, weekNumber]
+      )
+    })
+
+    return sessionId
+  } catch (error) {
+    console.error('Falha ao salvar a sessão de treino', error)
+    throw error
   }
-
-  await db.runAsync(
-    'UPDATE app_state SET last_workout = ?, current_week = ? WHERE id = 1',
-    [workoutType, weekNumber]
-  )
-
-  return sessionId
 }
 
 export async function getWorkoutHistory(limit = 30) {
-  const db = await getDb()
-  return db.getAllAsync(
-    'SELECT id, workout_type, week_number, total_sets, completed_at FROM workout_sessions ORDER BY id DESC LIMIT ?',
-    [limit]
-  )
+  try {
+    const db = await getDb()
+    return await db.getAllAsync(
+      'SELECT id, workout_type, week_number, total_sets, completed_at FROM workout_sessions ORDER BY id DESC LIMIT ?',
+      [limit]
+    )
+  } catch (error) {
+    console.error('Falha ao carregar o histórico de treinos', error)
+    throw error
+  }
 }

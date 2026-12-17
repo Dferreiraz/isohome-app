@@ -6,9 +6,13 @@ import {
   ScrollView,
   TouchableOpacity,
   StatusBar,
-  SafeAreaView,
   Alert,
 } from 'react-native'
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { Minus, Plus, History, CheckCircle2 } from 'lucide-react-native'
 import { Logo } from './src/components/Logo'
@@ -32,6 +36,15 @@ function getPhaseForWeek(week) {
 }
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <IsoHomeScreen />
+    </SafeAreaProvider>
+  )
+}
+
+function IsoHomeScreen() {
+  const insets = useSafeAreaInsets()
   const [activeWorkout, setActiveWorkout] = useState('A')
   const [week, setWeek] = useState(1)
   const [completedSets, setCompletedSets] = useState({})
@@ -131,13 +144,18 @@ export default function App() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={['top', 'bottom', 'left', 'right']}
+    >
       <StatusBar barStyle="light-content" backgroundColor={colors.background} />
 
       <ScrollView
         contentContainerStyle={[
           styles.container,
-          restTimer && styles.containerWithBar,
+          {
+            paddingBottom: (restTimer ? 110 : 40) + insets.bottom,
+          },
         ]}
       >
         <View style={styles.header}>
@@ -262,9 +280,6 @@ const styles = StyleSheet.create({
   container: {
     padding: 20,
     paddingBottom: 40,
-  },
-  containerWithBar: {
-    paddingBottom: 110,
   },
   header: {
     marginBottom: 16,
