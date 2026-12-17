@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from 'react-native'
 import { X, Calendar, CheckCircle2 } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '../theme/colors'
 
 function formatDate(isoString) {
@@ -20,6 +21,8 @@ function formatDate(isoString) {
 }
 
 export function HistoryModal({ visible, sessions = [], onClose }) {
+  const insets = useSafeAreaInsets()
+
   return (
     <Modal
       visible={visible}
@@ -28,7 +31,9 @@ export function HistoryModal({ visible, sessions = [], onClose }) {
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View
+          style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}
+        >
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <Calendar size={20} color={colors.primary} />

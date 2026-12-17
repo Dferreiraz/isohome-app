@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { Timer, X, Plus } from 'lucide-react-native'
 import { colors } from '../theme/colors'
 
 export function RestTimerBar({ restKey, seconds = 60, exerciseName, onDismiss }) {
+  const insets = useSafeAreaInsets()
   const [secondsLeft, setSecondsLeft] = useState(seconds)
 
   useEffect(() => {
@@ -31,7 +33,13 @@ export function RestTimerBar({ restKey, seconds = 60, exerciseName, onDismiss })
   const isFinished = secondsLeft === 0
 
   return (
-    <View style={[styles.bar, isFinished && styles.barFinished]}>
+    <View
+      style={[
+        styles.bar,
+        isFinished && styles.barFinished,
+        { bottom: 20 + insets.bottom },
+      ]}
+    >
       <View style={styles.left}>
         <Timer
           size={20}
