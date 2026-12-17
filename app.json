@@ -7,11 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0F172A",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.dferreiraz.isohome"
@@ -23,22 +18,26 @@
         "backgroundColor": "#0F172A"
       }
     },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sqlite",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0F172A"
+        }
+      ]
+    ],
     "extra": {
       "eas": {
-        "projectId": "ed21eb8d-81c5-4ecf-8d38-883ece13dab6"
+        "projectId": "cf91bf67-4781-4f56-913b-ab7b49f0517a"
       }
-    }
-  },
-  "web": {
-    "favicon": "./assets/favicon.png"
-  },
-  "plugins": [
-    "expo-sqlite"
-  ],
-  "extra": {
-    "eas": {
-      "projectId": "cf91bf67-4781-4f56-913b-ab7b49f0517a"
-    }
-  },
-  "owner": "dferreiradev"
+    },
+    "owner": "dferreiradev"
+  }
 }

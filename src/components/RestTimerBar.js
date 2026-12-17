@@ -8,10 +8,12 @@ import { colors } from '../theme/colors'
 export function RestTimerBar({ restKey, seconds = 60, exerciseName, onDismiss }) {
   const insets = useSafeAreaInsets()
   const [secondsLeft, setSecondsLeft] = useState(seconds)
+  const [prevRestKey, setPrevRestKey] = useState(restKey)
 
-  useEffect(() => {
+  if (restKey !== prevRestKey) {
+    setPrevRestKey(restKey)
     setSecondsLeft(seconds)
-  }, [restKey, seconds])
+  }
 
   useEffect(() => {
     if (secondsLeft <= 0) return

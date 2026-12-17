@@ -54,7 +54,7 @@ export function HistoryModal({ visible, sessions = [], onClose }) {
                 Nenhum treino finalizado ainda.
               </Text>
               <Text style={styles.emptySub}>
-                Complete suas séries e toque em "Finalizar Treino".
+                Complete suas séries e toque em &quot;Finalizar Treino&quot;.
               </Text>
             </View>
           ) : (

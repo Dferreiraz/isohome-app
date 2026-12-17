@@ -7,11 +7,13 @@ import { colors } from '../theme/colors'
 export function Timer({ initialSeconds, label = 'Cronômetro', onComplete }) {
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds)
   const [isRunning, setIsRunning] = useState(false)
+  const [prevInitialSeconds, setPrevInitialSeconds] = useState(initialSeconds)
 
-  useEffect(() => {
+  if (initialSeconds !== prevInitialSeconds) {
+    setPrevInitialSeconds(initialSeconds)
     setSecondsLeft(initialSeconds)
     setIsRunning(false)
-  }, [initialSeconds])
+  }
 
   useEffect(() => {
     if (!isRunning) return

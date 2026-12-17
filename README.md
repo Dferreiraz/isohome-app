@@ -74,13 +74,13 @@ Interface desenvolvida com foco na utilização em dispositivos móveis, prioriz
   </tr>
   <tr>
     <td align="center">
-      <img src="./docs/screenshots/home.png" width="220" alt="Tela principal do IsoHome"/>
+      <img src="./docs/screenshots/home.jpg" width="220" alt="Tela principal do IsoHome"/>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/timer.png" width="220" alt="Cronômetro do IsoHome"/>
+      <img src="./docs/screenshots/timer.jpg" width="220" alt="Cronômetro do IsoHome"/>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/history.png" width="220" alt="Histórico de treinos do IsoHome"/>
+      <img src="./docs/screenshots/history.jpg" width="220" alt="Histórico de treinos do IsoHome"/>
     </td>
   </tr>
 </table>
