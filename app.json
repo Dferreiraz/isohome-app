@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "IsoHome",
-    "slug": "isohome-app",
+    "slug": "isohomeapp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -19,17 +19,26 @@
     "android": {
       "package": "com.dferreiraz.isohome",
       "adaptiveIcon": {
-        "backgroundColor": "#0F172A",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F172A"
       }
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
-    "plugins": [
-      "expo-sqlite"
-    ]
-  }
+    "extra": {
+      "eas": {
+        "projectId": "ed21eb8d-81c5-4ecf-8d38-883ece13dab6"
+      }
+    }
+  },
+  "web": {
+    "favicon": "./assets/favicon.png"
+  },
+  "plugins": [
+    "expo-sqlite"
+  ],
+  "extra": {
+    "eas": {
+      "projectId": "cf91bf67-4781-4f56-913b-ab7b49f0517a"
+    }
+  },
+  "owner": "dferreiradev"
 }
