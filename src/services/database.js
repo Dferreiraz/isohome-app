@@ -202,3 +202,31 @@ export async function markWorkoutSynced(localId, remoteId) {
     throw error
   }
 }
+
+export async function clearWorkoutHistory() {
+  try {
+    const db = await getDb()
+    const remoteIds = []
+
+    await db.withTransactionAsync(async () => {
+      const rows = await db.getAllAsync(
+        'SELECT remote_id FROM workout_sessions WHERE remote_id IS NOT NULL'
+      )
+
+      for (const row of rows) {
+        remoteIds.push(row.remote_id)
+      }
+
+      await db.runAsync('DELETE FROM set_logs')
+      await db.runAsync('DELETE FROM workout_sessions')
+      await db.runAsync(
+        'UPDATE app_state SET current_week = 1, last_workout = NULL WHERE id = 1'
+      )
+    })
+
+    return remoteIds
+  } catch (error) {
+    console.error('Falha ao limpar o histórico de treinos', error)
+    throw error
+  }
+}

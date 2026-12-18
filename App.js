@@ -26,9 +26,10 @@ import {
   updateCurrentWeek,
   saveWorkoutSession,
   getWorkoutHistory,
+  clearWorkoutHistory,
 } from './src/services/database'
 import { updateRemoteWeek } from './src/services/api'
-import { syncPendingWorkouts } from './src/services/sync'
+import { resetRemoteWorkouts, syncPendingWorkouts } from './src/services/sync'
 import { colors } from './src/theme/colors'
 
 function getPhaseForWeek(week) {
@@ -155,6 +156,24 @@ function IsoHomeScreen() {
     )
   }
 
+  const handleClearHistory = async () => {
+    try {
+      const remoteIds = await clearWorkoutHistory()
+
+      setWeek(1)
+      setActiveWorkout('A')
+      setHistory([])
+      setCompletedSets({})
+      setRestTimer(null)
+      setHistoryVisible(false)
+
+      resetRemoteWorkouts(remoteIds)
+    } catch (error) {
+      console.warn('Falha ao limpar o histórico', error)
+      Alert.alert('Erro', 'Não foi possível limpar o histórico.')
+    }
+  }
+
   return (
     <SafeAreaView
       style={styles.safeArea}
@@ -279,6 +298,7 @@ function IsoHomeScreen() {
         visible={historyVisible}
         sessions={history}
         onClose={() => setHistoryVisible(false)}
+        onClearHistory={handleClearHistory}
       />
     </SafeAreaView>
   )
