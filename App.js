@@ -27,6 +27,8 @@ import {
   saveWorkoutSession,
   getWorkoutHistory,
 } from './src/services/database'
+import { updateRemoteWeek } from './src/services/api'
+import { syncPendingWorkouts } from './src/services/sync'
 import { colors } from './src/theme/colors'
 
 function getPhaseForWeek(week) {
@@ -62,6 +64,8 @@ function IsoHomeScreen() {
       }
       const sessions = await getWorkoutHistory()
       setHistory(sessions)
+
+      syncPendingWorkouts()
     }
     bootstrap()
   }, [])
@@ -81,6 +85,12 @@ function IsoHomeScreen() {
     const nextWeek = Math.max(1, Math.min(12, week + delta))
     setWeek(nextWeek)
     await updateCurrentWeek(nextWeek)
+
+    try {
+      await updateRemoteWeek(nextWeek)
+    } catch (error) {
+      console.warn('Falha ao atualizar a semana na API', error)
+    }
   }
 
   const handleToggleSet = (exerciseId, setNumber) => {
@@ -136,6 +146,8 @@ function IsoHomeScreen() {
 
     const nextWorkout = activeWorkout === 'A' ? 'B' : 'A'
     setActiveWorkout(nextWorkout)
+
+    syncPendingWorkouts()
 
     Alert.alert(
       'Treino finalizado!',
