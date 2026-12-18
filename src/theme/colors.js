@@ -6,4 +6,5 @@ export const colors = {
   textSecondary: '#94A3B8',  // Cinza claro (Slate 400)
   primary: '#2563EB',        // Azul Elétrico (Blue 600)
   accent: '#10B981',         // Verde Esmeralda (Emerald 500)
+  danger: '#F87171',         // Vermelho suave (Red 400)
 }

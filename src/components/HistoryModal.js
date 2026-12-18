@@ -4,9 +4,10 @@ import {
   Text,
   TouchableOpacity,
   FlatList,
+  Alert,
   StyleSheet,
 } from 'react-native'
-import { X, Calendar, CheckCircle2 } from 'lucide-react-native'
+import { X, Calendar, CheckCircle2, Trash2 } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '../theme/colors'
 
@@ -20,8 +21,24 @@ function formatDate(isoString) {
   })
 }
 
-export function HistoryModal({ visible, sessions = [], onClose }) {
+export function HistoryModal({
+  visible,
+  sessions = [],
+  onClose,
+  onClearHistory,
+}) {
   const insets = useSafeAreaInsets()
+
+  const handleClearPress = () => {
+    Alert.alert(
+      'Limpar histórico?',
+      'Todas as sessões salvas serão apagadas e o ciclo será reiniciado na Semana 1.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Limpar', style: 'destructive', onPress: onClearHistory },
+      ]
+    )
+  }
 
   return (
     <Modal
@@ -61,6 +78,7 @@ export function HistoryModal({ visible, sessions = [], onClose }) {
             <FlatList
               data={sessions}
               keyExtractor={(item) => String(item.id)}
+              style={styles.listView}
               contentContainerStyle={styles.list}
               renderItem={({ item }) => (
                 <View style={styles.item}>
@@ -79,6 +97,17 @@ export function HistoryModal({ visible, sessions = [], onClose }) {
                 </View>
               )}
             />
+          )}
+
+          {sessions.length > 0 && onClearHistory && (
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={handleClearPress}
+              activeOpacity={0.8}
+            >
+              <Trash2 size={16} color={colors.danger} />
+              <Text style={styles.clearBtnText}>Limpar histórico</Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -145,6 +174,26 @@ const styles = StyleSheet.create({
   list: {
     gap: 10,
     paddingBottom: 16,
+  },
+  listView: {
+    flexShrink: 1,
+  },
+  clearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(248, 113, 113, 0.35)',
+    backgroundColor: 'rgba(248, 113, 113, 0.08)',
+  },
+  clearBtnText: {
+    color: colors.danger,
+    fontSize: 14,
+    fontWeight: '700',
   },
   item: {
     flexDirection: 'row',

@@ -15,6 +15,21 @@ async function getDb() {
   }
 }
 
+async function migrateDatabase(db) {
+  const columns = await db.getAllAsync('PRAGMA table_info(workout_sessions)')
+  const names = columns.map((column) => column.name)
+
+  if (!names.includes('remote_id')) {
+    await db.execAsync(
+      'ALTER TABLE workout_sessions ADD COLUMN remote_id INTEGER'
+    )
+  }
+
+  if (!names.includes('synced_at')) {
+    await db.execAsync('ALTER TABLE workout_sessions ADD COLUMN synced_at TEXT')
+  }
+}
+
 export async function initDatabase() {
   try {
     const db = await getDb()
@@ -37,7 +52,9 @@ export async function initDatabase() {
       workout_type TEXT NOT NULL,
       week_number INTEGER NOT NULL,
       total_sets INTEGER NOT NULL,
-      completed_at TEXT NOT NULL
+      completed_at TEXT NOT NULL,
+      remote_id INTEGER,
+      synced_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS set_logs (
@@ -48,6 +65,7 @@ export async function initDatabase() {
       FOREIGN KEY (session_id) REFERENCES workout_sessions (id) ON DELETE CASCADE
     );
   `)
+    await migrateDatabase(db)
   } catch (error) {
     console.error('Falha ao inicializar o banco de dados', error)
     throw error
@@ -130,6 +148,85 @@ export async function getWorkoutHistory(limit = 30) {
     )
   } catch (error) {
     console.error('Falha ao carregar o histórico de treinos', error)
+    throw error
+  }
+}
+
+export async function getPendingWorkouts() {
+  try {
+    const db = await getDb()
+    const sessions = await db.getAllAsync(
+      'SELECT id, workout_type, week_number FROM workout_sessions WHERE remote_id IS NULL ORDER BY id ASC'
+    )
+
+    const pending = []
+
+    for (const session of sessions) {
+      const setRows = await db.getAllAsync(
+        'SELECT exercise_id, set_number FROM set_logs WHERE session_id = ? ORDER BY exercise_id, set_number',
+        [session.id]
+      )
+
+      const completedSetsMap = {}
+      for (const row of setRows) {
+        if (!completedSetsMap[row.exercise_id]) {
+          completedSetsMap[row.exercise_id] = []
+        }
+        completedSetsMap[row.exercise_id].push(row.set_number)
+      }
+
+      pending.push({
+        id: session.id,
+        workoutType: session.workout_type,
+        weekNumber: session.week_number,
+        completedSetsMap,
+      })
+    }
+
+    return pending
+  } catch (error) {
+    console.error('Falha ao buscar treinos pendentes de sincronização', error)
+    throw error
+  }
+}
+
+export async function markWorkoutSynced(localId, remoteId) {
+  try {
+    const db = await getDb()
+    await db.runAsync(
+      'UPDATE workout_sessions SET remote_id = ?, synced_at = ? WHERE id = ?',
+      [remoteId, new Date().toISOString(), localId]
+    )
+  } catch (error) {
+    console.error('Falha ao marcar treino como sincronizado', error)
+    throw error
+  }
+}
+
+export async function clearWorkoutHistory() {
+  try {
+    const db = await getDb()
+    const remoteIds = []
+
+    await db.withTransactionAsync(async () => {
+      const rows = await db.getAllAsync(
+        'SELECT remote_id FROM workout_sessions WHERE remote_id IS NOT NULL'
+      )
+
+      for (const row of rows) {
+        remoteIds.push(row.remote_id)
+      }
+
+      await db.runAsync('DELETE FROM set_logs')
+      await db.runAsync('DELETE FROM workout_sessions')
+      await db.runAsync(
+        'UPDATE app_state SET current_week = 1, last_workout = NULL WHERE id = 1'
+      )
+    })
+
+    return remoteIds
+  } catch (error) {
+    console.error('Falha ao limpar o histórico de treinos', error)
     throw error
   }
 }
