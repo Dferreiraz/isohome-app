@@ -62,11 +62,22 @@ export function createRemoteWorkout({
   workoutType,
   weekNumber,
   completedSetsMap,
+  clientId,
+  completedAt,
 }) {
+  const body = { workoutType, weekNumber, completedSetsMap }
+
+  if (clientId) body.clientId = clientId
+  if (completedAt) body.completedAt = completedAt
+
   return request('/api/workouts', {
     method: 'POST',
-    body: JSON.stringify({ workoutType, weekNumber, completedSetsMap }),
+    body: JSON.stringify(body),
   })
+}
+
+export function resetRemote() {
+  return request('/api/reset', { method: 'POST' })
 }
 
 export function deleteRemoteWorkout(remoteId) {

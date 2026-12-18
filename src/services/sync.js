@@ -1,8 +1,4 @@
-import {
-  createRemoteWorkout,
-  deleteRemoteWorkout,
-  updateRemoteWeek,
-} from './api'
+import { createRemoteWorkout, resetRemote } from './api'
 import { getPendingWorkouts, markWorkoutSynced } from './database'
 
 let isSyncing = false
@@ -21,6 +17,8 @@ export async function syncPendingWorkouts() {
           workoutType: session.workoutType,
           weekNumber: session.weekNumber,
           completedSetsMap: session.completedSetsMap,
+          clientId: session.client_id,
+          completedAt: session.completed_at,
         })
 
         await markWorkoutSynced(session.id, remote.id)
@@ -36,25 +34,10 @@ export async function syncPendingWorkouts() {
   }
 }
 
-export async function resetRemoteWorkouts(remoteIds = []) {
-  const validIds = remoteIds.filter((id) => {
-    const numericId = Number(id)
-    return Number.isInteger(numericId) && numericId > 0
-  })
-
-  const results = await Promise.allSettled(
-    validIds.map((id) => deleteRemoteWorkout(id))
-  )
-
-  for (const result of results) {
-    if (result.status === 'rejected') {
-      console.warn('Falha ao remover treino da API', result.reason)
-    }
-  }
-
+export async function resetRemoteWorkouts() {
   try {
-    await updateRemoteWeek(1)
+    await resetRemote()
   } catch (error) {
-    console.warn('Falha ao resetar a semana na API', error)
+    console.warn('Falha ao resetar treinos na API', error)
   }
 }
