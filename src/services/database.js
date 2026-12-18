@@ -2,6 +2,20 @@ import * as SQLite from 'expo-sqlite'
 
 let dbPromise = null
 
+function generateUuid() {
+  const cryptoApi = globalThis.crypto
+
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return cryptoApi.randomUUID()
+  }
+
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = (Math.random() * 16) | 0
+    const value = char === 'x' ? random : (random & 0x3) | 0x8
+    return value.toString(16)
+  })
+}
+
 async function getDb() {
   if (!dbPromise) {
     dbPromise = SQLite.openDatabaseAsync('isohome.db')
@@ -28,6 +42,21 @@ async function migrateDatabase(db) {
   if (!names.includes('synced_at')) {
     await db.execAsync('ALTER TABLE workout_sessions ADD COLUMN synced_at TEXT')
   }
+
+  if (!names.includes('client_id')) {
+    await db.execAsync('ALTER TABLE workout_sessions ADD COLUMN client_id TEXT')
+  }
+
+  const missingClientIds = await db.getAllAsync(
+    'SELECT id FROM workout_sessions WHERE client_id IS NULL'
+  )
+
+  for (const row of missingClientIds) {
+    await db.runAsync('UPDATE workout_sessions SET client_id = ? WHERE id = ?', [
+      generateUuid(),
+      row.id,
+    ])
+  }
 }
 
 export async function initDatabase() {
@@ -53,6 +82,7 @@ export async function initDatabase() {
       week_number INTEGER NOT NULL,
       total_sets INTEGER NOT NULL,
       completed_at TEXT NOT NULL,
+      client_id TEXT,
       remote_id INTEGER,
       synced_at TEXT
     );
@@ -107,12 +137,13 @@ export async function saveWorkoutSession({
     const entries = Object.entries(completedSetsMap)
     const totalSets = entries.reduce((acc, [, list]) => acc + list.length, 0)
     const completedAt = new Date().toISOString()
+    const clientId = generateUuid()
     let sessionId = null
 
     await db.withTransactionAsync(async () => {
       const result = await db.runAsync(
-        'INSERT INTO workout_sessions (workout_type, week_number, total_sets, completed_at) VALUES (?, ?, ?, ?)',
-        [workoutType, weekNumber, totalSets, completedAt]
+        'INSERT INTO workout_sessions (client_id, workout_type, week_number, total_sets, completed_at) VALUES (?, ?, ?, ?, ?)',
+        [clientId, workoutType, weekNumber, totalSets, completedAt]
       )
 
       sessionId = result.lastInsertRowId
@@ -156,7 +187,7 @@ export async function getPendingWorkouts() {
   try {
     const db = await getDb()
     const sessions = await db.getAllAsync(
-      'SELECT id, workout_type, week_number FROM workout_sessions WHERE remote_id IS NULL ORDER BY id ASC'
+      'SELECT id, workout_type, week_number, client_id, completed_at FROM workout_sessions WHERE remote_id IS NULL ORDER BY id ASC'
     )
 
     const pending = []
@@ -179,6 +210,8 @@ export async function getPendingWorkouts() {
         id: session.id,
         workoutType: session.workout_type,
         weekNumber: session.week_number,
+        client_id: session.client_id,
+        completed_at: session.completed_at,
         completedSetsMap,
       })
     }

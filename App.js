@@ -158,7 +158,7 @@ function IsoHomeScreen() {
 
   const handleClearHistory = async () => {
     try {
-      const remoteIds = await clearWorkoutHistory()
+      await clearWorkoutHistory()
 
       setWeek(1)
       setActiveWorkout('A')
@@ -167,7 +167,7 @@ function IsoHomeScreen() {
       setRestTimer(null)
       setHistoryVisible(false)
 
-      resetRemoteWorkouts(remoteIds)
+      resetRemoteWorkouts()
     } catch (error) {
       console.warn('Falha ao limpar o histórico', error)
       Alert.alert('Erro', 'Não foi possível limpar o histórico.')
