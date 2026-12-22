@@ -14,7 +14,16 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
-import { Minus, Plus, History, CheckCircle2 } from 'lucide-react-native'
+import { setAudioModeAsync } from 'expo-audio'
+import {
+  Minus,
+  Plus,
+  History,
+  CheckCircle2,
+  Clock,
+  Volume2,
+  VolumeX,
+} from 'lucide-react-native'
 import { Logo } from './src/components/Logo'
 import { ExerciseCard } from './src/components/ExerciseCard'
 import { RestTimerBar } from './src/components/RestTimerBar'
@@ -23,6 +32,9 @@ import { WORKOUTS, CYCLE_PHASES } from './src/data/workouts'
 import {
   initDatabase,
   getCycleState,
+  getAppSettings,
+  setSoundEnabled,
+  setDefaultRestSeconds,
   updateCurrentWeek,
   saveWorkoutSession,
   getWorkoutHistory,
@@ -30,12 +42,20 @@ import {
 } from './src/services/database'
 import { updateRemoteWeek } from './src/services/api'
 import { resetRemoteWorkouts, syncPendingWorkouts } from './src/services/sync'
+import { useTimerFeedback } from './src/services/feedback'
 import { colors } from './src/theme/colors'
 
 function getPhaseForWeek(week) {
   if (week <= 4) return CYCLE_PHASES[0]
   if (week <= 8) return CYCLE_PHASES[1]
   return CYCLE_PHASES[2]
+}
+
+function formatClock(totalSeconds) {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds))
+  const minutes = Math.floor(safeSeconds / 60)
+  const seconds = safeSeconds % 60
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
 export default function App() {
@@ -54,22 +74,55 @@ function IsoHomeScreen() {
   const [restTimer, setRestTimer] = useState(null)
   const [historyVisible, setHistoryVisible] = useState(false)
   const [history, setHistory] = useState([])
+  const [soundEnabled, setSoundEnabledState] = useState(true)
+  const [defaultRestSeconds, setDefaultRestSecondsState] = useState(60)
+  const [sessionStartedAt, setSessionStartedAt] = useState(null)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [setDetails, setSetDetails] = useState({})
+  const notifyTimerEnd = useTimerFeedback(soundEnabled)
 
   useEffect(() => {
     async function bootstrap() {
       await initDatabase()
       const state = await getCycleState()
+      const settings = await getAppSettings()
       setWeek(state.current_week)
+      setSoundEnabledState(settings.soundEnabled)
+      setDefaultRestSecondsState(settings.defaultRestSeconds)
       if (state.last_workout) {
         setActiveWorkout(state.last_workout === 'A' ? 'B' : 'A')
       }
       const sessions = await getWorkoutHistory()
       setHistory(sessions)
 
+      try {
+        await setAudioModeAsync({ playsInSilentMode: true })
+      } catch (error) {
+        console.warn('Falha ao configurar o modo de áudio', error)
+      }
+
       syncPendingWorkouts()
     }
     bootstrap()
   }, [])
+
+  useEffect(() => {
+    if (!sessionStartedAt) {
+      setElapsedSeconds(0)
+      return undefined
+    }
+
+    const updateElapsed = () => {
+      setElapsedSeconds(
+        Math.floor((Date.now() - sessionStartedAt) / 1000)
+      )
+    }
+
+    updateElapsed()
+    const interval = setInterval(updateElapsed, 1000)
+
+    return () => clearInterval(interval)
+  }, [sessionStartedAt])
 
   const workout = WORKOUTS[activeWorkout]
   const phase = getPhaseForWeek(week)
@@ -94,6 +147,10 @@ function IsoHomeScreen() {
     }
   }
 
+  const ensureSessionStarted = () => {
+    setSessionStartedAt((prev) => prev ?? Date.now())
+  }
+
   const handleToggleSet = (exerciseId, setNumber) => {
     const exercise = workout.exercises.find((ex) => ex.id === exerciseId)
     const current = completedSets[exerciseId] || []
@@ -108,12 +165,60 @@ function IsoHomeScreen() {
       return { ...prev, [exerciseId]: updated }
     })
 
-    if (isCompleting && exercise && exercise.restSeconds > 0) {
-      setRestTimer({
-        key: Date.now(),
-        seconds: exercise.restSeconds,
-        exerciseName: exercise.name,
+    if (isCompleting) {
+      ensureSessionStarted()
+
+      if (exercise) {
+        setRestTimer({
+          key: Date.now(),
+          seconds: exercise.restSeconds || defaultRestSeconds,
+          exerciseName: exercise.name,
+        })
+      }
+    } else {
+      setSetDetails((prev) => {
+        const exerciseDetails = prev[exerciseId]
+        if (!exerciseDetails?.[setNumber]) return prev
+
+        const nextExerciseDetails = { ...exerciseDetails }
+        delete nextExerciseDetails[setNumber]
+        return { ...prev, [exerciseId]: nextExerciseDetails }
       })
+    }
+  }
+
+  const handleChangeSetDetail = (exerciseId, setNumber, field, value) => {
+    setSetDetails((prev) => ({
+      ...prev,
+      [exerciseId]: {
+        ...(prev[exerciseId] || {}),
+        [setNumber]: {
+          ...(prev[exerciseId]?.[setNumber] || {}),
+          [field]: value,
+        },
+      },
+    }))
+  }
+
+  const handleToggleSound = async () => {
+    const nextValue = !soundEnabled
+    setSoundEnabledState(nextValue)
+
+    try {
+      await setSoundEnabled(nextValue)
+    } catch (error) {
+      console.warn('Falha ao salvar a preferência de som', error)
+      setSoundEnabledState(!nextValue)
+    }
+  }
+
+  const handleChangeDefaultRest = async (value) => {
+    setDefaultRestSecondsState(value)
+
+    try {
+      await setDefaultRestSeconds(value)
+    } catch (error) {
+      console.warn('Falha ao salvar o descanso padrão', error)
     }
   }
 
@@ -133,16 +238,24 @@ function IsoHomeScreen() {
       }
     }
 
+    const durationSeconds = sessionStartedAt
+      ? Math.max(1, Math.round((Date.now() - sessionStartedAt) / 1000))
+      : null
+
     await saveWorkoutSession({
       workoutType: activeWorkout,
       weekNumber: week,
       completedSetsMap: currentSetsMap,
+      setDetailsMap: setDetails,
+      durationSeconds,
     })
 
     const sessions = await getWorkoutHistory()
     setHistory(sessions)
     setCompletedSets({})
+    setSetDetails({})
     setRestTimer(null)
+    setSessionStartedAt(null)
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
 
     const nextWorkout = activeWorkout === 'A' ? 'B' : 'A'
@@ -164,7 +277,9 @@ function IsoHomeScreen() {
       setActiveWorkout('A')
       setHistory([])
       setCompletedSets({})
+      setSetDetails({})
       setRestTimer(null)
+      setSessionStartedAt(null)
       setHistoryVisible(false)
 
       resetRemoteWorkouts()
@@ -185,22 +300,45 @@ function IsoHomeScreen() {
         contentContainerStyle={[
           styles.container,
           {
-            paddingBottom: (restTimer ? 110 : 40) + insets.bottom,
+            paddingBottom: (restTimer ? 200 : 40) + insets.bottom,
           },
         ]}
       >
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <Logo size={40} />
-            <TouchableOpacity
-              style={styles.historyBtn}
-              onPress={() => setHistoryVisible(true)}
-              activeOpacity={0.8}
-            >
-              <History size={20} color={colors.textPrimary} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={handleToggleSound}
+                activeOpacity={0.8}
+              >
+                {soundEnabled ? (
+                  <Volume2 size={20} color={colors.textPrimary} />
+                ) : (
+                  <VolumeX size={20} color={colors.textSecondary} />
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => setHistoryVisible(true)}
+                activeOpacity={0.8}
+              >
+                <History size={20} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
           </View>
-          <Text style={styles.cycleTag}>ABA / BAB • Ciclo de 12 Semanas</Text>
+          <View style={styles.headerMeta}>
+            <Text style={styles.cycleTag}>ABA / BAB • Ciclo de 12 Semanas</Text>
+            {sessionStartedAt !== null && (
+              <View style={styles.sessionTimer}>
+                <Clock size={12} color={colors.accent} />
+                <Text style={styles.sessionTimerText}>
+                  {formatClock(elapsedSeconds)}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
 
         <View style={styles.weekCard}>
@@ -267,6 +405,10 @@ function IsoHomeScreen() {
             exercise={exercise}
             completedSets={completedSets[exercise.id] || []}
             onToggleSet={handleToggleSet}
+            setDetails={setDetails[exercise.id] || {}}
+            onChangeSetDetail={handleChangeSetDetail}
+            onTimerStart={ensureSessionStarted}
+            onTimerEnd={notifyTimerEnd}
           />
         ))}
 
@@ -291,6 +433,9 @@ function IsoHomeScreen() {
           seconds={restTimer.seconds}
           exerciseName={restTimer.exerciseName}
           onDismiss={() => setRestTimer(null)}
+          onTimerEnd={notifyTimerEnd}
+          defaultRestSeconds={defaultRestSeconds}
+          onChangeDefaultRest={handleChangeDefaultRest}
         />
       )}
 
@@ -322,7 +467,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  historyBtn: {
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  iconBtn: {
     width: 40,
     height: 40,
     borderRadius: 10,
@@ -332,10 +481,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   cycleTag: {
     color: colors.textSecondary,
     fontSize: 13,
     fontWeight: '600',
+  },
+  sessionTimer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  sessionTimerText: {
+    color: colors.accent,
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   weekCard: {
     flexDirection: 'row',
