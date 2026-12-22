@@ -64,11 +64,17 @@ export function createRemoteWorkout({
   completedSetsMap,
   clientId,
   completedAt,
+  durationSeconds,
+  setDetails,
 }) {
   const body = { workoutType, weekNumber, completedSetsMap }
 
   if (clientId) body.clientId = clientId
   if (completedAt) body.completedAt = completedAt
+  if (durationSeconds !== null && durationSeconds !== undefined) {
+    body.durationSeconds = durationSeconds
+  }
+  if (setDetails?.length) body.setDetails = setDetails
 
   return request('/api/workouts', {
     method: 'POST',

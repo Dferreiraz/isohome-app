@@ -1,15 +1,48 @@
 import React, { useState } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+} from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { Timer } from './Timer'
 import { colors } from '../theme/colors'
 
-export function ExerciseCard({ exercise, completedSets = [], onToggleSet }) {
+export function ExerciseCard({
+  exercise,
+  completedSets = [],
+  onToggleSet,
+  setDetails = {},
+  onChangeSetDetail,
+  onTimerStart,
+  onTimerEnd,
+}) {
   const [expanded, setExpanded] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
 
   const setsArray = Array.from({ length: exercise.sets }, (_, i) => i + 1)
   const isAllDone = completedSets.length === exercise.sets
   const isIsometric = exercise.type === 'isometric'
+  const sortedCompletedSets = [...completedSets].sort((a, b) => a - b)
+
+  const renderDetailInput = (setNumber, field, placeholder, keyboardType) => {
+    const detail = setDetails[setNumber] || {}
+
+    return (
+      <TextInput
+        style={styles.detailInput}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textSecondary}
+        keyboardType={keyboardType}
+        value={detail[field] === undefined ? '' : String(detail[field])}
+        onChangeText={(value) =>
+          onChangeSetDetail(exercise.id, setNumber, field, value)
+        }
+      />
+    )
+  }
 
   return (
     <View style={[styles.card, isAllDone && styles.cardDone]}>
@@ -54,6 +87,8 @@ export function ExerciseCard({ exercise, completedSets = [], onToggleSet }) {
         <Timer
           initialSeconds={exercise.targetSeconds}
           label="Tempo alvo da série"
+          onStart={onTimerStart}
+          onTimerEnd={onTimerEnd}
         />
       )}
 
@@ -76,6 +111,43 @@ export function ExerciseCard({ exercise, completedSets = [], onToggleSet }) {
           )
         })}
       </View>
+
+      {sortedCompletedSets.length > 0 && onChangeSetDetail && (
+        <TouchableOpacity
+          style={styles.detailsToggle}
+          onPress={() => setShowDetails((prev) => !prev)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.detailsToggleText}>
+            {showDetails
+              ? 'Ocultar detalhes das séries'
+              : 'Registrar carga, reps ou tempo'}
+          </Text>
+          {showDetails ? (
+            <ChevronUp size={14} color={colors.textSecondary} />
+          ) : (
+            <ChevronDown size={14} color={colors.textSecondary} />
+          )}
+        </TouchableOpacity>
+      )}
+
+      {showDetails && onChangeSetDetail && (
+        <View style={styles.detailsList}>
+          {sortedCompletedSets.map((setNumber) => (
+            <View key={setNumber} style={styles.detailRow}>
+              <Text style={styles.detailSet}>S{setNumber}</Text>
+              {renderDetailInput(setNumber, 'weightKg', 'kg', 'decimal-pad')}
+              {renderDetailInput(setNumber, 'reps', 'reps', 'number-pad')}
+              {renderDetailInput(
+                setNumber,
+                'durationSeconds',
+                'segundos',
+                'number-pad'
+              )}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   )
 }
@@ -166,5 +238,44 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 13,
     fontWeight: '700',
+  },
+  detailsToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 6,
+  },
+  detailsToggleText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  detailsList: {
+    gap: 8,
+    marginTop: 4,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  detailSet: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+    width: 24,
+  },
+  detailInput: {
+    flex: 1,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    color: colors.textPrimary,
+    fontSize: 12,
   },
 })

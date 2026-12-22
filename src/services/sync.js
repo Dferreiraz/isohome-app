@@ -19,6 +19,8 @@ export async function syncPendingWorkouts() {
           completedSetsMap: session.completedSetsMap,
           clientId: session.client_id,
           completedAt: session.completed_at,
+          durationSeconds: session.durationSeconds,
+          setDetails: session.setDetails,
         })
 
         await markWorkoutSynced(session.id, remote.id)

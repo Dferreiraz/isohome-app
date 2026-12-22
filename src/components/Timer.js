@@ -1,13 +1,19 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
-import * as Haptics from 'expo-haptics'
 import { Play, Pause, RotateCcw } from 'lucide-react-native'
 import { colors } from '../theme/colors'
 
-export function Timer({ initialSeconds, label = 'Cronômetro', onComplete }) {
+export function Timer({
+  initialSeconds,
+  label = 'Cronômetro',
+  onComplete,
+  onStart,
+  onTimerEnd,
+}) {
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds)
   const [isRunning, setIsRunning] = useState(false)
   const [prevInitialSeconds, setPrevInitialSeconds] = useState(initialSeconds)
+  const finishedRef = useRef(false)
 
   if (initialSeconds !== prevInitialSeconds) {
     setPrevInitialSeconds(initialSeconds)
@@ -16,34 +22,47 @@ export function Timer({ initialSeconds, label = 'Cronômetro', onComplete }) {
   }
 
   useEffect(() => {
-    if (!isRunning) return
+    finishedRef.current = false
+  }, [initialSeconds])
 
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval)
-          setIsRunning(false)
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-          if (onComplete) onComplete()
-          return 0
-        }
-        return prev - 1
-      })
+  useEffect(() => {
+    if (!isRunning || secondsLeft <= 0) return undefined
+
+    const timeout = setTimeout(() => {
+      setSecondsLeft((prev) => Math.max(0, prev - 1))
     }, 1000)
 
-    return () => clearInterval(interval)
-  }, [isRunning, onComplete])
+    return () => clearTimeout(timeout)
+  }, [isRunning, secondsLeft])
+
+  useEffect(() => {
+    if (secondsLeft > 0) {
+      finishedRef.current = false
+      return
+    }
+
+    if (!isRunning || finishedRef.current) return
+
+    finishedRef.current = true
+    setIsRunning(false)
+    if (onTimerEnd) onTimerEnd()
+    if (onComplete) onComplete()
+  }, [secondsLeft, isRunning, onComplete, onTimerEnd])
 
   const handleToggle = () => {
     if (secondsLeft === 0) {
       setSecondsLeft(initialSeconds)
+      finishedRef.current = false
     }
+
+    if (!isRunning && onStart) onStart()
     setIsRunning((prev) => !prev)
   }
 
   const handleReset = () => {
     setIsRunning(false)
     setSecondsLeft(initialSeconds)
+    finishedRef.current = false
   }
 
   const isFinished = secondsLeft === 0
