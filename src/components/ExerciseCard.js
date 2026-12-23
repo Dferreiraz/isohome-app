@@ -6,8 +6,9 @@ import {
   TextInput,
   StyleSheet,
 } from 'react-native'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronUp, Repeat } from 'lucide-react-native'
 import { Timer } from './Timer'
+import { formatLastLog } from '../utils/exercise'
 import { colors } from '../theme/colors'
 
 export function ExerciseCard({
@@ -18,14 +19,25 @@ export function ExerciseCard({
   onChangeSetDetail,
   onTimerStart,
   onTimerEnd,
+  lastLog,
+  alternatives = [],
+  onSwapAlternative,
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
 
+  const exerciseKey = exercise.slotId ?? exercise.id
   const setsArray = Array.from({ length: exercise.sets }, (_, i) => i + 1)
   const isAllDone = completedSets.length === exercise.sets
   const isIsometric = exercise.type === 'isometric'
   const sortedCompletedSets = [...completedSets].sort((a, b) => a - b)
+  const lastLogText = formatLastLog(lastLog)
+
+  const fieldLabels = {
+    weightKg: 'carga em kg',
+    reps: 'repetições',
+    durationSeconds: 'tempo em segundos',
+  }
 
   const renderDetailInput = (setNumber, field, placeholder, keyboardType) => {
     const detail = setDetails[setNumber] || {}
@@ -38,8 +50,9 @@ export function ExerciseCard({
         keyboardType={keyboardType}
         value={detail[field] === undefined ? '' : String(detail[field])}
         onChangeText={(value) =>
-          onChangeSetDetail(exercise.id, setNumber, field, value)
+          onChangeSetDetail(exerciseKey, setNumber, field, value)
         }
+        accessibilityLabel={`Série ${setNumber}: ${fieldLabels[field]}`}
       />
     )
   }
@@ -70,6 +83,11 @@ export function ExerciseCard({
           <Text style={[styles.title, isAllDone && styles.titleDone]}>
             {exercise.name}
           </Text>
+          {lastLogText && (
+            <Text style={styles.lastLog} numberOfLines={1}>
+              {lastLogText}
+            </Text>
+          )}
         </View>
 
         {expanded ? (
@@ -81,6 +99,42 @@ export function ExerciseCard({
 
       {expanded && (
         <Text style={styles.instructions}>{exercise.instructions}</Text>
+      )}
+
+      {alternatives.length > 0 && onSwapAlternative && (
+        <View style={styles.alternativesSection}>
+          <Text style={styles.alternativesLabel}>Alternativas</Text>
+          <View style={styles.alternativesRow}>
+            {alternatives.map((alternative) => {
+              const isActive = alternative.id === exercise.id
+              return (
+                <TouchableOpacity
+                  key={alternative.id}
+                  style={[styles.altChip, isActive && styles.altChipActive]}
+                  onPress={() => onSwapAlternative(exerciseKey, alternative)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Usar ${alternative.name} nesta sessão`}
+                  accessibilityState={{ selected: isActive }}
+                >
+                  <Repeat
+                    size={12}
+                    color={isActive ? colors.background : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.altChipText,
+                      isActive && styles.altChipTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {alternative.name}
+                  </Text>
+                </TouchableOpacity>
+              )
+            })}
+          </View>
+        </View>
       )}
 
       {isIsometric && (
@@ -99,8 +153,11 @@ export function ExerciseCard({
             <TouchableOpacity
               key={setNumber}
               style={[styles.setButton, done && styles.setButtonDone]}
-              onPress={() => onToggleSet(exercise.id, setNumber)}
+              onPress={() => onToggleSet(exerciseKey, setNumber)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Série ${setNumber} de ${exercise.name}`}
+              accessibilityState={{ selected: done }}
             >
               {done ? (
                 <Check size={16} color={colors.textPrimary} />
@@ -117,6 +174,12 @@ export function ExerciseCard({
           style={styles.detailsToggle}
           onPress={() => setShowDetails((prev) => !prev)}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            showDetails
+              ? 'Ocultar detalhes das séries'
+              : 'Registrar carga, repetições ou tempo das séries'
+          }
         >
           <Text style={styles.detailsToggleText}>
             {showDetails
@@ -208,6 +271,53 @@ const styles = StyleSheet.create({
   },
   titleDone: {
     color: colors.accent,
+  },
+  lastLog: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  alternativesSection: {
+    marginTop: 12,
+    gap: 6,
+  },
+  alternativesLabel: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  alternativesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  altChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    maxWidth: '100%',
+  },
+  altChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  altChipText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  altChipTextActive: {
+    color: colors.textPrimary,
   },
   instructions: {
     color: colors.textSecondary,

@@ -1,5 +1,16 @@
-import { createRemoteWorkout, resetRemote } from './api'
-import { getPendingWorkouts, markWorkoutSynced } from './database'
+import {
+  archiveRemoteExercise,
+  createRemoteExercise,
+  createRemoteWorkout,
+  resetRemote,
+  setRemoteExerciseAlternatives,
+  updateRemoteExercise,
+} from './api'
+import {
+  getPendingWorkouts,
+  markExerciseSynced,
+  markWorkoutSynced,
+} from './database'
 
 let isSyncing = false
 
@@ -33,6 +44,44 @@ export async function syncPendingWorkouts() {
     console.warn('Falha ao sincronizar treinos pendentes', error)
   } finally {
     isSyncing = false
+  }
+}
+
+export async function pushExerciseToRemote(exercise) {
+  if (!exercise?.id) return false
+
+  try {
+    if (exercise.syncedAt) {
+      await updateRemoteExercise(exercise.id, exercise)
+    } else {
+      await createRemoteExercise(exercise)
+    }
+    await markExerciseSynced(exercise.id)
+    return true
+  } catch (error) {
+    console.warn('Falha ao sincronizar exercício', exercise.id, error)
+    return false
+  }
+}
+
+export async function pushExerciseArchiveToRemote(id) {
+  try {
+    await archiveRemoteExercise(id)
+    await markExerciseSynced(id)
+    return true
+  } catch (error) {
+    console.warn('Falha ao arquivar exercício na API', id, error)
+    return false
+  }
+}
+
+export async function pushExerciseAlternativesToRemote(id, alternativeIds) {
+  try {
+    await setRemoteExerciseAlternatives(id, alternativeIds)
+    return true
+  } catch (error) {
+    console.warn('Falha ao sincronizar alternativas do exercício', id, error)
+    return false
   }
 }
 
