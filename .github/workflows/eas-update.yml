@@ -3,6 +3,17 @@ name: EAS Update
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
+      - '.editorconfig'
+      - '.prettierrc'
+      - '.prettierignore'
+      - '.env.example'
+
+permissions:
+  contents: read
 
 concurrency:
   group: eas-update-main
@@ -22,8 +33,22 @@ jobs:
       - run: npm ci
       - run: npx expo lint
       - run: npm test
+      - name: Check EXPO_TOKEN
+        id: expo-token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -n "$EXPO_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::EXPO_TOKEN não configurado; publicação OTA ignorada."
+          fi
       - uses: expo/expo-github-action@v8
+        if: steps.expo-token.outputs.available == 'true'
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-      - run: eas update --branch production --auto --non-interactive
+      - name: Publish OTA
+        if: steps.expo-token.outputs.available == 'true'
+        run: eas update --branch production --auto --non-interactive

@@ -1,6 +1,6 @@
 {
   "name": "isohome-app",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Aplicativo mobile offline-first para gerenciamento e acompanhamento de treinos isométricos.",
   "main": "index.js",

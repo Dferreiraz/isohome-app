@@ -1,6 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { saveWorkoutSession } from '../services/database'
 
+function getSlotId(exercise) {
+  return exercise.slotId ?? exercise.id
+}
+
 export function useWorkoutSession({
   exercises = [],
   workoutType,
@@ -15,7 +19,8 @@ export function useWorkoutSession({
   const doneSets = useMemo(
     () =>
       exercises.reduce(
-        (acc, exercise) => acc + (completedSets[exercise.id]?.length || 0),
+        (acc, exercise) =>
+          acc + (completedSets[getSlotId(exercise)]?.length || 0),
         0
       ),
     [exercises, completedSets]
@@ -27,7 +32,7 @@ export function useWorkoutSession({
 
   const toggleSet = useCallback(
     (exerciseId, setNumber) => {
-      const exercise = exercises.find((item) => item.id === exerciseId)
+      const exercise = exercises.find((item) => getSlotId(item) === exerciseId)
       const current = completedSets[exerciseId] || []
       const isCompleting = !current.includes(setNumber)
 
@@ -89,8 +94,9 @@ export function useWorkoutSession({
   const saveSession = useCallback(async () => {
     const currentSetsMap = {}
     for (const exercise of exercises) {
-      if (completedSets[exercise.id]?.length) {
-        currentSetsMap[exercise.id] = completedSets[exercise.id]
+      const slotId = getSlotId(exercise)
+      if (completedSets[slotId]?.length) {
+        currentSetsMap[slotId] = completedSets[slotId]
       }
     }
 

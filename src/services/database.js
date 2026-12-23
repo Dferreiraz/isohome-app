@@ -1,5 +1,17 @@
 export { initDatabase } from './db/migrations'
 export {
+  archiveExercise,
+  createExercise,
+  getExerciseById,
+  getLastExerciseLog,
+  listActiveExercises,
+  listAllAlternatives,
+  listAlternatives,
+  markExerciseSynced,
+  setAlternatives,
+  updateExercise,
+} from './db/exercisesRepository'
+export {
   getAppSettings,
   getCycleState,
   setDefaultRestSeconds,

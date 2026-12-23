@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   View,
   Text,
@@ -23,12 +23,14 @@ import {
   VolumeX,
   AlertTriangle,
   RefreshCw,
+  Dumbbell,
 } from 'lucide-react-native'
 import { Logo } from './src/components/Logo'
 import { ExerciseCard } from './src/components/ExerciseCard'
 import { RestTimerBar } from './src/components/RestTimerBar'
 import { HistoryModal } from './src/components/HistoryModal'
 import { SessionTimer } from './src/components/SessionTimer'
+import { ExercisesManagerModal } from './src/components/ExercisesManagerModal'
 import { WORKOUTS, CYCLE_PHASES } from './src/data/workouts'
 import {
   initDatabase,
@@ -36,11 +38,24 @@ import {
   updateCurrentWeek,
   getWorkoutHistory,
   clearWorkoutHistory,
+  listActiveExercises,
+  listAllAlternatives,
+  createExercise,
+  updateExercise,
+  archiveExercise,
+  setAlternatives,
 } from './src/services/database'
 import { updateRemoteWeek } from './src/services/api'
-import { resetRemoteWorkouts, syncPendingWorkouts } from './src/services/sync'
+import {
+  resetRemoteWorkouts,
+  syncPendingWorkouts,
+  pushExerciseToRemote,
+  pushExerciseArchiveToRemote,
+  pushExerciseAlternativesToRemote,
+} from './src/services/sync'
 import { useAppSettings } from './src/hooks/useAppSettings'
 import { useWorkoutSession } from './src/hooks/useWorkoutSession'
+import { useExerciseProgression } from './src/hooks/useExerciseProgression'
 import { colors } from './src/theme/colors'
 import { homeStyles as styles } from './src/theme/homeStyles'
 
@@ -66,6 +81,11 @@ function IsoHomeScreen() {
   const [history, setHistory] = useState([])
   const [initError, setInitError] = useState(null)
   const [retryTick, setRetryTick] = useState(0)
+  const [managerVisible, setManagerVisible] = useState(false)
+  const [exerciseCatalog, setExerciseCatalog] = useState([])
+  const [alternativeMap, setAlternativeMap] = useState({})
+  const [exerciseSwaps, setExerciseSwaps] = useState({})
+  const [progressionRefresh, setProgressionRefresh] = useState(0)
 
   const {
     soundEnabled,
@@ -78,6 +98,35 @@ function IsoHomeScreen() {
 
   const workout = WORKOUTS[activeWorkout]
   const phase = getPhaseForWeek(week)
+
+  const sessionExercises = workout.exercises.map((exercise) => {
+    const swap = exerciseSwaps[exercise.id]
+
+    if (!swap) {
+      return { ...exercise, slotId: exercise.id }
+    }
+
+    return {
+      ...exercise,
+      ...swap,
+      id: swap.id,
+      slotId: exercise.id,
+      sets: swap.defaultSets || exercise.sets,
+      targetLabel: swap.defaultRepsOrTime || exercise.targetLabel,
+      type: swap.isIsometric ? 'isometric' : 'dynamic',
+      targetSeconds: swap.isIsometric
+        ? Number(swap.defaultRepsOrTime) || exercise.targetSeconds
+        : undefined,
+      instructions: swap.notes || exercise.instructions,
+      restSeconds: exercise.restSeconds,
+    }
+  })
+
+  const displayedExerciseIds = sessionExercises.map((exercise) => exercise.id)
+  const lastLogs = useExerciseProgression(
+    displayedExerciseIds,
+    progressionRefresh
+  )
 
   const {
     completedSets,
@@ -92,7 +141,7 @@ function IsoHomeScreen() {
     resetSession,
     saveSession,
   } = useWorkoutSession({
-    exercises: workout.exercises,
+    exercises: sessionExercises,
     workoutType: activeWorkout,
     weekNumber: week,
     defaultRestSeconds,
@@ -101,6 +150,23 @@ function IsoHomeScreen() {
   const totalSets = workout.exercises.reduce((acc, ex) => acc + ex.sets, 0)
   const progressPercent =
     totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0
+
+  const loadExerciseCatalog = useCallback(async () => {
+    const [list, pairs] = await Promise.all([
+      listActiveExercises(),
+      listAllAlternatives(),
+    ])
+
+    const map = {}
+    for (const pair of pairs) {
+      if (!map[pair.exerciseId]) map[pair.exerciseId] = []
+      map[pair.exerciseId].push(pair.alternativeId)
+    }
+
+    setExerciseCatalog(list)
+    setAlternativeMap(map)
+    return list
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -120,6 +186,7 @@ function IsoHomeScreen() {
         await loadSettings()
         const sessions = await getWorkoutHistory()
         setHistory(sessions)
+        await loadExerciseCatalog()
 
         try {
           await setAudioModeAsync({ playsInSilentMode: true })
@@ -143,7 +210,7 @@ function IsoHomeScreen() {
     return () => {
       isMounted = false
     }
-  }, [retryTick, loadSettings])
+  }, [retryTick, loadSettings, loadExerciseCatalog])
 
   const handleRetry = () => {
     setInitError(null)
@@ -162,6 +229,56 @@ function IsoHomeScreen() {
     }
   }
 
+  const handleCreateExercise = async (input) => {
+    const created = await createExercise(input)
+    await loadExerciseCatalog()
+    pushExerciseToRemote(created)
+    return created
+  }
+
+  const handleUpdateExercise = async (id, input) => {
+    const updated = await updateExercise(id, input)
+    await loadExerciseCatalog()
+    pushExerciseToRemote(updated)
+    return updated
+  }
+
+  const handleArchiveExercise = async (id) => {
+    const archived = await archiveExercise(id)
+    await loadExerciseCatalog()
+    pushExerciseArchiveToRemote(id)
+    return archived
+  }
+
+  const handleSetExerciseAlternatives = async (id, alternativeIds) => {
+    await setAlternatives(id, alternativeIds)
+    await loadExerciseCatalog()
+    pushExerciseAlternativesToRemote(id, alternativeIds)
+  }
+
+  const handleSwapAlternative = (slotId, alternative) => {
+    setExerciseSwaps((prev) => {
+      const current = prev[slotId]
+
+      if (current?.id === alternative.id) {
+        const next = { ...prev }
+        delete next[slotId]
+        return next
+      }
+
+      return { ...prev, [slotId]: alternative }
+    })
+  }
+
+  const getAlternativesFor = (exercise) => {
+    const slotId = exercise.slotId ?? exercise.id
+    const ids = alternativeMap[slotId] || []
+
+    return ids
+      .map((id) => exerciseCatalog.find((item) => item.id === id))
+      .filter(Boolean)
+  }
+
   const handleFinishWorkout = async () => {
     if (doneSets === 0) {
       Alert.alert(
@@ -175,6 +292,8 @@ function IsoHomeScreen() {
       await saveSession()
       const sessions = await getWorkoutHistory()
       setHistory(sessions)
+      setExerciseSwaps({})
+      setProgressionRefresh((prev) => prev + 1)
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
 
       const nextWorkout = activeWorkout === 'A' ? 'B' : 'A'
@@ -200,6 +319,8 @@ function IsoHomeScreen() {
       setActiveWorkout('A')
       setHistory([])
       resetSession()
+      setExerciseSwaps({})
+      setProgressionRefresh((prev) => prev + 1)
       setHistoryVisible(false)
 
       resetRemoteWorkouts()
@@ -241,6 +362,15 @@ function IsoHomeScreen() {
                 ) : (
                   <VolumeX size={20} color={colors.textSecondary} />
                 )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => setManagerVisible(true)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Gerenciar exercícios"
+              >
+                <Dumbbell size={20} color={colors.textPrimary} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconBtn}
@@ -347,16 +477,19 @@ function IsoHomeScreen() {
           </View>
         </View>
 
-        {workout.exercises.map((exercise) => (
+        {sessionExercises.map((exercise) => (
           <ExerciseCard
-            key={exercise.id}
+            key={exercise.slotId}
             exercise={exercise}
-            completedSets={completedSets[exercise.id] || []}
+            completedSets={completedSets[exercise.slotId] || []}
             onToggleSet={toggleSet}
-            setDetails={setDetails[exercise.id] || {}}
+            setDetails={setDetails[exercise.slotId] || {}}
             onChangeSetDetail={changeSetDetail}
             onTimerStart={ensureSessionStarted}
             onTimerEnd={notifyTimerEnd}
+            lastLog={lastLogs[exercise.id]}
+            alternatives={getAlternativesFor(exercise)}
+            onSwapAlternative={handleSwapAlternative}
           />
         ))}
 
@@ -392,6 +525,17 @@ function IsoHomeScreen() {
         sessions={history}
         onClose={() => setHistoryVisible(false)}
         onClearHistory={handleClearHistory}
+      />
+
+      <ExercisesManagerModal
+        visible={managerVisible}
+        exercises={exerciseCatalog}
+        alternativesMap={alternativeMap}
+        onClose={() => setManagerVisible(false)}
+        onCreate={handleCreateExercise}
+        onUpdate={handleUpdateExercise}
+        onArchive={handleArchiveExercise}
+        onSetAlternatives={handleSetExerciseAlternatives}
       />
     </SafeAreaView>
   )

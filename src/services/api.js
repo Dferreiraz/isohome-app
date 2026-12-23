@@ -82,6 +82,55 @@ export function createRemoteWorkout({
   })
 }
 
+function exercisePayload(exercise) {
+  return {
+    name: exercise.name,
+    muscle_group: exercise.muscleGroup ?? null,
+    equipment: exercise.equipment ?? null,
+    default_sets: exercise.defaultSets ?? null,
+    default_reps_or_time: exercise.defaultRepsOrTime ?? null,
+    is_isometric: Boolean(exercise.isIsometric),
+    notes: exercise.notes ?? null,
+  }
+}
+
+export function getRemoteExercises() {
+  return request('/api/exercises')
+}
+
+export function createRemoteExercise(exercise) {
+  return request('/api/exercises', {
+    method: 'POST',
+    body: JSON.stringify({ id: exercise.id, ...exercisePayload(exercise) }),
+  })
+}
+
+export function updateRemoteExercise(id, exercise) {
+  return request(`/api/exercises/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(exercisePayload(exercise)),
+  })
+}
+
+export function archiveRemoteExercise(id) {
+  return request(`/api/exercises/${id}`, { method: 'DELETE' })
+}
+
+export function getRemoteExerciseAlternatives(id) {
+  return request(`/api/exercises/${id}/alternatives`)
+}
+
+export function setRemoteExerciseAlternatives(id, alternativeIds) {
+  return request(`/api/exercises/${id}/alternatives`, {
+    method: 'PUT',
+    body: JSON.stringify({ alternativeIds }),
+  })
+}
+
+export function getRemoteLastExerciseLog(id) {
+  return request(`/api/exercises/${id}/last`)
+}
+
 export function resetRemote() {
   return request('/api/reset', { method: 'POST' })
 }

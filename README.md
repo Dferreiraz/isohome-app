@@ -72,6 +72,15 @@ Cronômetro discreto que inicia quando a primeira série é marcada (ou o primei
 
 Registro das sessões concluídas com duração, número de séries e um **calendário mensal** que destaca os dias em que houve treino.
 
+### 🧩 Catálogo de exercícios (CRUD)
+
+Gerenciador completo para buscar, criar, editar e arquivar exercícios, com nome, grupo muscular, equipamento, séries padrão, repetições ou tempo, tipo isométrico e observações. Os exercícios base já vêm semeados a partir de `src/data/workouts.js`.
+
+### 🔁 Alternativas e progressão de carga
+
+- Cada exercício pode ter alternativas cadastradas e trocadas durante a sessão, preservando as séries já registradas.
+- O card exibe discretamente o último registro do exercício (ex.: `Último: 12 kg × 10`, `Último: 45s`), lido primeiro do SQLite local e complementado pela API quando há conexão.
+
 ### 💾 Armazenamento offline
 
 Persistência local utilizando SQLite, armazenando treinos, sessões concluídas, semana atual, próximo treino sugerido e preferências do usuário sem depender de conexão.
@@ -115,7 +124,9 @@ O app usa `expo-updates` + EAS Update para receber atualizações de JavaScript 
 
 - `runtimeVersion` usa a política `appVersion`: uma atualização só é entregue a builds com a mesma versão do app.
 - O perfil `preview` do EAS usa o canal `preview` e o `production` usa o canal `production`.
-- O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente uma atualização no canal `production` a cada push na `main`.
+- O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente uma atualização no canal `production` a cada push na `main` (exceto commits apenas de documentação/tooling).
+
+> ⚠️ **Build nativo necessário:** a v1.2.0 adiciona `expo-updates` e muda o `runtimeVersion` para `1.2.0`. Um APK da v1.1 não recebe OTA da linha 1.2; gere um novo build com EAS Build após o bump.
 
 ---
 
@@ -167,8 +178,8 @@ isohome-app/
 ├── src/
 │   ├── components/            # ExerciseCard, Timer, RestTimerBar, HistoryModal...
 │   ├── data/                  # Definição dos treinos A/B e fases do ciclo
-│   ├── hooks/                 # useTimerFeedback (som + haptics)
-│   ├── services/              # database (SQLite), api (HTTP), sync, feedback
+│   ├── hooks/                 # sessão, preferências, progressão e feedback
+│   ├── services/              # database (SQLite), db/ (repositórios), api, sync
 │   ├── theme/                 # Paleta de cores dark
 │   └── utils/                 # Formatação, calendário e normalização de métricas
 ├── tests/                     # Testes unitários dos utilitários
@@ -182,6 +193,7 @@ isohome-app/
 2. Ao finalizar, `src/services/database.js` persiste a sessão em `workout_sessions` e as séries em `set_logs` no SQLite.
 3. `src/services/sync.js` busca sessões sem `remote_id` (fila local) e envia para `POST /api/workouts` via `src/services/api.js`.
 4. Quando a API responde, a sessão é marcada com `remote_id` e `synced_at`, saindo da fila.
+5. O catálogo de exercícios e suas alternativas ficam em `exercises`/`exercise_alternatives`; mutações locais são empurradas de forma best-effort para `/api/exercises` e `/api/exercises/:id/alternatives`, e o último registro é consultado em `/api/exercises/:id/last` quando há conexão.
 
 Se a API estiver indisponível, os dados permanecem no dispositivo e a sincronização é tentada novamente na próxima abertura do app.
 

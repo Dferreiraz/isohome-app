@@ -1,3 +1,4 @@
+import { WORKOUTS } from '../../data/workouts'
 import { generateUuid } from '../../utils/uuid'
 import { getDb } from './connection'
 
@@ -46,6 +47,36 @@ async function migrateDatabase(db) {
   }
 }
 
+async function seedExercises(db) {
+  const updatedAt = new Date().toISOString()
+
+  for (const workout of Object.values(WORKOUTS)) {
+    for (const exercise of workout.exercises) {
+      const isIsometric = exercise.type === 'isometric'
+      const defaultRepsOrTime = isIsometric
+        ? String(exercise.targetSeconds)
+        : exercise.targetLabel
+
+      await db.runAsync(
+        `INSERT OR IGNORE INTO exercises
+          (id, name, muscle_group, equipment, default_sets, default_reps_or_time, is_isometric, is_archived, notes, updated_at, synced_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)`,
+        [
+          exercise.id,
+          exercise.name,
+          null,
+          null,
+          exercise.sets,
+          defaultRepsOrTime,
+          isIsometric ? 1 : 0,
+          null,
+          updatedAt,
+        ]
+      )
+    }
+  }
+}
+
 export async function initDatabase() {
   try {
     const db = await getDb()
@@ -87,8 +118,31 @@ export async function initDatabase() {
       duration_seconds INTEGER,
       FOREIGN KEY (session_id) REFERENCES workout_sessions (id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS exercises (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      muscle_group TEXT,
+      equipment TEXT,
+      default_sets INTEGER,
+      default_reps_or_time TEXT,
+      is_isometric INTEGER NOT NULL DEFAULT 0,
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      updated_at TEXT,
+      synced_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS exercise_alternatives (
+      exercise_id TEXT NOT NULL,
+      alternative_id TEXT NOT NULL,
+      PRIMARY KEY (exercise_id, alternative_id),
+      FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE,
+      FOREIGN KEY (alternative_id) REFERENCES exercises (id) ON DELETE CASCADE
+    );
   `)
     await migrateDatabase(db)
+    await seedExercises(db)
   } catch (error) {
     console.error('Falha ao inicializar o banco de dados', error)
     throw error
