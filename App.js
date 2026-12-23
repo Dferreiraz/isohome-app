@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import {
-  StyleSheet,
   View,
   Text,
   ScrollView,
@@ -20,42 +19,35 @@ import {
   Plus,
   History,
   CheckCircle2,
-  Clock,
   Volume2,
   VolumeX,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react-native'
 import { Logo } from './src/components/Logo'
 import { ExerciseCard } from './src/components/ExerciseCard'
 import { RestTimerBar } from './src/components/RestTimerBar'
 import { HistoryModal } from './src/components/HistoryModal'
+import { SessionTimer } from './src/components/SessionTimer'
 import { WORKOUTS, CYCLE_PHASES } from './src/data/workouts'
 import {
   initDatabase,
   getCycleState,
-  getAppSettings,
-  setSoundEnabled,
-  setDefaultRestSeconds,
   updateCurrentWeek,
-  saveWorkoutSession,
   getWorkoutHistory,
   clearWorkoutHistory,
 } from './src/services/database'
 import { updateRemoteWeek } from './src/services/api'
 import { resetRemoteWorkouts, syncPendingWorkouts } from './src/services/sync'
-import { useTimerFeedback } from './src/services/feedback'
+import { useAppSettings } from './src/hooks/useAppSettings'
+import { useWorkoutSession } from './src/hooks/useWorkoutSession'
 import { colors } from './src/theme/colors'
+import { homeStyles as styles } from './src/theme/homeStyles'
 
 function getPhaseForWeek(week) {
   if (week <= 4) return CYCLE_PHASES[0]
   if (week <= 8) return CYCLE_PHASES[1]
   return CYCLE_PHASES[2]
-}
-
-function formatClock(totalSeconds) {
-  const safeSeconds = Math.max(0, Math.floor(totalSeconds))
-  const minutes = Math.floor(safeSeconds / 60)
-  const seconds = safeSeconds % 60
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
 export default function App() {
@@ -70,70 +62,93 @@ function IsoHomeScreen() {
   const insets = useSafeAreaInsets()
   const [activeWorkout, setActiveWorkout] = useState('A')
   const [week, setWeek] = useState(1)
-  const [completedSets, setCompletedSets] = useState({})
-  const [restTimer, setRestTimer] = useState(null)
   const [historyVisible, setHistoryVisible] = useState(false)
   const [history, setHistory] = useState([])
-  const [soundEnabled, setSoundEnabledState] = useState(true)
-  const [defaultRestSeconds, setDefaultRestSecondsState] = useState(60)
-  const [sessionStartedAt, setSessionStartedAt] = useState(null)
-  const [elapsedSeconds, setElapsedSeconds] = useState(0)
-  const [setDetails, setSetDetails] = useState({})
-  const notifyTimerEnd = useTimerFeedback(soundEnabled)
+  const [initError, setInitError] = useState(null)
+  const [retryTick, setRetryTick] = useState(0)
 
-  useEffect(() => {
-    async function bootstrap() {
-      await initDatabase()
-      const state = await getCycleState()
-      const settings = await getAppSettings()
-      setWeek(state.current_week)
-      setSoundEnabledState(settings.soundEnabled)
-      setDefaultRestSecondsState(settings.defaultRestSeconds)
-      if (state.last_workout) {
-        setActiveWorkout(state.last_workout === 'A' ? 'B' : 'A')
-      }
-      const sessions = await getWorkoutHistory()
-      setHistory(sessions)
-
-      try {
-        await setAudioModeAsync({ playsInSilentMode: true })
-      } catch (error) {
-        console.warn('Falha ao configurar o modo de áudio', error)
-      }
-
-      syncPendingWorkouts()
-    }
-    bootstrap()
-  }, [])
-
-  useEffect(() => {
-    if (!sessionStartedAt) {
-      setElapsedSeconds(0)
-      return undefined
-    }
-
-    const updateElapsed = () => {
-      setElapsedSeconds(
-        Math.floor((Date.now() - sessionStartedAt) / 1000)
-      )
-    }
-
-    updateElapsed()
-    const interval = setInterval(updateElapsed, 1000)
-
-    return () => clearInterval(interval)
-  }, [sessionStartedAt])
+  const {
+    soundEnabled,
+    defaultRestSeconds,
+    notifyTimerEnd,
+    loadSettings,
+    toggleSound,
+    changeDefaultRest,
+  } = useAppSettings()
 
   const workout = WORKOUTS[activeWorkout]
   const phase = getPhaseForWeek(week)
 
+  const {
+    completedSets,
+    setDetails,
+    restTimer,
+    sessionStartedAt,
+    doneSets,
+    ensureSessionStarted,
+    toggleSet,
+    changeSetDetail,
+    dismissRest,
+    resetSession,
+    saveSession,
+  } = useWorkoutSession({
+    exercises: workout.exercises,
+    workoutType: activeWorkout,
+    weekNumber: week,
+    defaultRestSeconds,
+  })
+
   const totalSets = workout.exercises.reduce((acc, ex) => acc + ex.sets, 0)
-  const doneSets = workout.exercises.reduce(
-    (acc, ex) => acc + (completedSets[ex.id]?.length || 0),
-    0
-  )
   const progressPercent =
     totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function bootstrap() {
+      try {
+        await initDatabase()
+        const state = await getCycleState()
+
+        if (!isMounted) return
+
+        setWeek(state.current_week)
+        if (state.last_workout) {
+          setActiveWorkout(state.last_workout === 'A' ? 'B' : 'A')
+        }
+
+        await loadSettings()
+        const sessions = await getWorkoutHistory()
+        setHistory(sessions)
+
+        try {
+          await setAudioModeAsync({ playsInSilentMode: true })
+        } catch (error) {
+          console.warn('Falha ao configurar o modo de áudio', error)
+        }
+
+        syncPendingWorkouts()
+      } catch (error) {
+        console.error('Falha ao inicializar o aplicativo', error)
+        if (isMounted) {
+          setInitError(
+            'Não foi possível carregar seus dados locais. Verifique o armazenamento do dispositivo e tente novamente.'
+          )
+        }
+      }
+    }
+
+    bootstrap()
+
+    return () => {
+      isMounted = false
+    }
+  }, [retryTick, loadSettings])
+
+  const handleRetry = () => {
+    setInitError(null)
+    setRetryTick((prev) => prev + 1)
+  }
 
   const handleChangeWeek = async (delta) => {
     const nextWeek = Math.max(1, Math.min(12, week + delta))
@@ -147,81 +162,6 @@ function IsoHomeScreen() {
     }
   }
 
-  const ensureSessionStarted = () => {
-    setSessionStartedAt((prev) => prev ?? Date.now())
-  }
-
-  const handleToggleSet = (exerciseId, setNumber) => {
-    const exercise = workout.exercises.find((ex) => ex.id === exerciseId)
-    const current = completedSets[exerciseId] || []
-    const isCompleting = !current.includes(setNumber)
-
-    setCompletedSets((prev) => {
-      const list = prev[exerciseId] || []
-      const updated = list.includes(setNumber)
-        ? list.filter((n) => n !== setNumber)
-        : [...list, setNumber]
-
-      return { ...prev, [exerciseId]: updated }
-    })
-
-    if (isCompleting) {
-      ensureSessionStarted()
-
-      if (exercise) {
-        setRestTimer({
-          key: Date.now(),
-          seconds: exercise.restSeconds || defaultRestSeconds,
-          exerciseName: exercise.name,
-        })
-      }
-    } else {
-      setSetDetails((prev) => {
-        const exerciseDetails = prev[exerciseId]
-        if (!exerciseDetails?.[setNumber]) return prev
-
-        const nextExerciseDetails = { ...exerciseDetails }
-        delete nextExerciseDetails[setNumber]
-        return { ...prev, [exerciseId]: nextExerciseDetails }
-      })
-    }
-  }
-
-  const handleChangeSetDetail = (exerciseId, setNumber, field, value) => {
-    setSetDetails((prev) => ({
-      ...prev,
-      [exerciseId]: {
-        ...(prev[exerciseId] || {}),
-        [setNumber]: {
-          ...(prev[exerciseId]?.[setNumber] || {}),
-          [field]: value,
-        },
-      },
-    }))
-  }
-
-  const handleToggleSound = async () => {
-    const nextValue = !soundEnabled
-    setSoundEnabledState(nextValue)
-
-    try {
-      await setSoundEnabled(nextValue)
-    } catch (error) {
-      console.warn('Falha ao salvar a preferência de som', error)
-      setSoundEnabledState(!nextValue)
-    }
-  }
-
-  const handleChangeDefaultRest = async (value) => {
-    setDefaultRestSecondsState(value)
-
-    try {
-      await setDefaultRestSeconds(value)
-    } catch (error) {
-      console.warn('Falha ao salvar o descanso padrão', error)
-    }
-  }
-
   const handleFinishWorkout = async () => {
     if (doneSets === 0) {
       Alert.alert(
@@ -231,42 +171,25 @@ function IsoHomeScreen() {
       return
     }
 
-    const currentSetsMap = {}
-    for (const ex of workout.exercises) {
-      if (completedSets[ex.id]?.length) {
-        currentSetsMap[ex.id] = completedSets[ex.id]
-      }
+    try {
+      await saveSession()
+      const sessions = await getWorkoutHistory()
+      setHistory(sessions)
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+
+      const nextWorkout = activeWorkout === 'A' ? 'B' : 'A'
+      setActiveWorkout(nextWorkout)
+
+      syncPendingWorkouts()
+
+      Alert.alert(
+        'Treino finalizado!',
+        `Sessão salva no histórico. Próximo sugerido: Treino ${nextWorkout}.`
+      )
+    } catch (error) {
+      console.warn('Falha ao finalizar o treino', error)
+      Alert.alert('Erro', 'Não foi possível salvar o treino. Tente novamente.')
     }
-
-    const durationSeconds = sessionStartedAt
-      ? Math.max(1, Math.round((Date.now() - sessionStartedAt) / 1000))
-      : null
-
-    await saveWorkoutSession({
-      workoutType: activeWorkout,
-      weekNumber: week,
-      completedSetsMap: currentSetsMap,
-      setDetailsMap: setDetails,
-      durationSeconds,
-    })
-
-    const sessions = await getWorkoutHistory()
-    setHistory(sessions)
-    setCompletedSets({})
-    setSetDetails({})
-    setRestTimer(null)
-    setSessionStartedAt(null)
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-
-    const nextWorkout = activeWorkout === 'A' ? 'B' : 'A'
-    setActiveWorkout(nextWorkout)
-
-    syncPendingWorkouts()
-
-    Alert.alert(
-      'Treino finalizado!',
-      `Sessão salva no histórico. Próximo sugerido: Treino ${nextWorkout}.`
-    )
   }
 
   const handleClearHistory = async () => {
@@ -276,10 +199,7 @@ function IsoHomeScreen() {
       setWeek(1)
       setActiveWorkout('A')
       setHistory([])
-      setCompletedSets({})
-      setSetDetails({})
-      setRestTimer(null)
-      setSessionStartedAt(null)
+      resetSession()
       setHistoryVisible(false)
 
       resetRemoteWorkouts()
@@ -310,8 +230,11 @@ function IsoHomeScreen() {
             <View style={styles.headerActions}>
               <TouchableOpacity
                 style={styles.iconBtn}
-                onPress={handleToggleSound}
+                onPress={toggleSound}
                 activeOpacity={0.8}
+                accessibilityRole="switch"
+                accessibilityLabel="Som do cronômetro"
+                accessibilityState={{ checked: soundEnabled }}
               >
                 {soundEnabled ? (
                   <Volume2 size={20} color={colors.textPrimary} />
@@ -323,6 +246,8 @@ function IsoHomeScreen() {
                 style={styles.iconBtn}
                 onPress={() => setHistoryVisible(true)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Abrir histórico de treinos"
               >
                 <History size={20} color={colors.textPrimary} />
               </TouchableOpacity>
@@ -331,15 +256,29 @@ function IsoHomeScreen() {
           <View style={styles.headerMeta}>
             <Text style={styles.cycleTag}>ABA / BAB • Ciclo de 12 Semanas</Text>
             {sessionStartedAt !== null && (
-              <View style={styles.sessionTimer}>
-                <Clock size={12} color={colors.accent} />
-                <Text style={styles.sessionTimerText}>
-                  {formatClock(elapsedSeconds)}
-                </Text>
-              </View>
+              <SessionTimer startedAt={sessionStartedAt} />
             )}
           </View>
         </View>
+
+        {initError && (
+          <View style={styles.errorCard}>
+            <AlertTriangle size={18} color={colors.danger} />
+            <View style={styles.errorInfo}>
+              <Text style={styles.errorTitle}>Falha ao carregar</Text>
+              <Text style={styles.errorText}>{initError}</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.retryBtn}
+              onPress={handleRetry}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Tentar carregar novamente"
+            >
+              <RefreshCw size={16} color={colors.textPrimary} />
+            </TouchableOpacity>
+          </View>
+        )}
 
         <View style={styles.weekCard}>
           <View>
@@ -354,6 +293,8 @@ function IsoHomeScreen() {
               style={styles.weekBtn}
               onPress={() => handleChangeWeek(-1)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Semana anterior"
             >
               <Minus size={16} color={colors.textPrimary} />
             </TouchableOpacity>
@@ -361,6 +302,8 @@ function IsoHomeScreen() {
               style={styles.weekBtn}
               onPress={() => handleChangeWeek(1)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Próxima semana"
             >
               <Plus size={16} color={colors.textPrimary} />
             </TouchableOpacity>
@@ -376,8 +319,13 @@ function IsoHomeScreen() {
                 style={[styles.tab, isActive && styles.tabActive]}
                 onPress={() => setActiveWorkout(key)}
                 activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityLabel={WORKOUTS[key].title}
+                accessibilityState={{ selected: isActive }}
               >
-                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                <Text
+                  style={[styles.tabText, isActive && styles.tabTextActive]}
+                >
                   {WORKOUTS[key].title}
                 </Text>
               </TouchableOpacity>
@@ -404,21 +352,21 @@ function IsoHomeScreen() {
             key={exercise.id}
             exercise={exercise}
             completedSets={completedSets[exercise.id] || []}
-            onToggleSet={handleToggleSet}
+            onToggleSet={toggleSet}
             setDetails={setDetails[exercise.id] || {}}
-            onChangeSetDetail={handleChangeSetDetail}
+            onChangeSetDetail={changeSetDetail}
             onTimerStart={ensureSessionStarted}
             onTimerEnd={notifyTimerEnd}
           />
         ))}
 
         <TouchableOpacity
-          style={[
-            styles.finishBtn,
-            doneSets === 0 && styles.finishBtnDisabled,
-          ]}
+          style={[styles.finishBtn, doneSets === 0 && styles.finishBtnDisabled]}
           onPress={handleFinishWorkout}
           activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={`Finalizar treino ${activeWorkout}`}
+          accessibilityState={{ disabled: doneSets === 0 }}
         >
           <CheckCircle2 size={20} color={colors.textPrimary} />
           <Text style={styles.finishBtnText}>
@@ -432,10 +380,10 @@ function IsoHomeScreen() {
           restKey={restTimer.key}
           seconds={restTimer.seconds}
           exerciseName={restTimer.exerciseName}
-          onDismiss={() => setRestTimer(null)}
+          onDismiss={dismissRest}
           onTimerEnd={notifyTimerEnd}
           defaultRestSeconds={defaultRestSeconds}
-          onChangeDefaultRest={handleChangeDefaultRest}
+          onChangeDefaultRest={changeDefaultRest}
         />
       )}
 
@@ -448,174 +396,3 @@ function IsoHomeScreen() {
     </SafeAreaView>
   )
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  container: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  header: {
-    marginBottom: 16,
-    gap: 6,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  cycleTag: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  sessionTimer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.35)',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  sessionTimerText: {
-    color: colors.accent,
-    fontSize: 11,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  weekCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 14,
-  },
-  weekLabel: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  phaseLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  weekControls: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  weekBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 14,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 9,
-    alignItems: 'center',
-  },
-  tabActive: {
-    backgroundColor: colors.primary,
-  },
-  tabText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  tabTextActive: {
-    color: colors.textPrimary,
-  },
-  progressSection: {
-    marginBottom: 14,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  workoutSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    flex: 1,
-    paddingRight: 8,
-  },
-  progressText: {
-    color: colors.accent,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
-  finishBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.accent,
-    borderRadius: 12,
-    paddingVertical: 14,
-    marginTop: 8,
-  },
-  finishBtnDisabled: {
-    opacity: 0.45,
-  },
-  finishBtnText: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-})

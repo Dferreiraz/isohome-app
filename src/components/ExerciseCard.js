@@ -27,6 +27,12 @@ export function ExerciseCard({
   const isIsometric = exercise.type === 'isometric'
   const sortedCompletedSets = [...completedSets].sort((a, b) => a - b)
 
+  const fieldLabels = {
+    weightKg: 'carga em kg',
+    reps: 'repetições',
+    durationSeconds: 'tempo em segundos',
+  }
+
   const renderDetailInput = (setNumber, field, placeholder, keyboardType) => {
     const detail = setDetails[setNumber] || {}
 
@@ -40,6 +46,7 @@ export function ExerciseCard({
         onChangeText={(value) =>
           onChangeSetDetail(exercise.id, setNumber, field, value)
         }
+        accessibilityLabel={`Série ${setNumber}: ${fieldLabels[field]}`}
       />
     )
   }
@@ -101,6 +108,9 @@ export function ExerciseCard({
               style={[styles.setButton, done && styles.setButtonDone]}
               onPress={() => onToggleSet(exercise.id, setNumber)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Série ${setNumber} de ${exercise.name}`}
+              accessibilityState={{ selected: done }}
             >
               {done ? (
                 <Check size={16} color={colors.textPrimary} />
@@ -117,6 +127,12 @@ export function ExerciseCard({
           style={styles.detailsToggle}
           onPress={() => setShowDetails((prev) => !prev)}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            showDetails
+              ? 'Ocultar detalhes das séries'
+              : 'Registrar carga, repetições ou tempo das séries'
+          }
         >
           <Text style={styles.detailsToggleText}>
             {showDetails

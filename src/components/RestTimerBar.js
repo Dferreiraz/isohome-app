@@ -74,7 +74,10 @@ export function RestTimerBar({
     >
       <View style={styles.mainRow}>
         <View style={styles.left}>
-          <Timer size={20} color={isFinished ? colors.accent : colors.primary} />
+          <Timer
+            size={20}
+            color={isFinished ? colors.accent : colors.primary}
+          />
           <View style={styles.info}>
             <Text style={styles.title}>
               {isFinished ? 'Descanso finalizado!' : 'Descanso'}
@@ -93,6 +96,8 @@ export function RestTimerBar({
             style={styles.iconButton}
             onPress={onDismiss}
             activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar cronômetro de descanso"
           >
             <X size={16} color={colors.textSecondary} />
           </TouchableOpacity>
@@ -104,6 +109,8 @@ export function RestTimerBar({
           style={styles.controlButton}
           onPress={() => addSeconds(15)}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Adicionar 15 segundos de descanso"
         >
           <Text style={styles.controlText}>+15s</Text>
         </TouchableOpacity>
@@ -111,6 +118,8 @@ export function RestTimerBar({
           style={styles.controlButton}
           onPress={() => addSeconds(30)}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Adicionar 30 segundos de descanso"
         >
           <Text style={styles.controlText}>+30s</Text>
         </TouchableOpacity>
@@ -118,6 +127,8 @@ export function RestTimerBar({
           style={[styles.controlButton, styles.skipButton]}
           onPress={onDismiss}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Pular descanso"
         >
           <SkipForward size={14} color={colors.textPrimary} />
           <Text style={styles.controlText}>Pular</Text>
@@ -135,6 +146,9 @@ export function RestTimerBar({
                 style={[styles.chip, isActive && styles.chipActive]}
                 onPress={() => handleSelectDefault(value)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Descanso padrão de ${value} segundos`}
+                accessibilityState={{ selected: isActive }}
               >
                 <Text
                   style={[styles.chipText, isActive && styles.chipTextActive]}

@@ -3,10 +3,16 @@
 <h3 align="center">Um aplicativo mobile para gerenciamento e acompanhamento de treinos isométricos.</h3>
 
 <p align="center">
-<img src="https://img.shields.io/badge/STATUS-CONCLUÍDO-success?style=for-the-badge" alt="Status"/>
+<img src="https://img.shields.io/badge/STATUS-CONCLU%C3%8DDO-success?style=for-the-badge" alt="Status"/>
+<a href="https://github.com/Dferreiraz/isohome-app/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dferreiraz/isohome-app/ci.yml?style=for-the-badge&label=CI" alt="CI"/></a>
+<a href="./LICENSE"><img src="https://img.shields.io/badge/LICEN%C3%87A-MIT-success?style=for-the-badge" alt="Licença MIT"/></a>
 <img src="https://img.shields.io/badge/React_Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React Native"/>
 <img src="https://img.shields.io/badge/Expo-000020?style=for-the-badge&logo=expo&logoColor=white" alt="Expo"/>
 <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite"/>
+</p>
+
+<p align="center">
+<a href="https://github.com/Dferreiraz/isohome-app/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"/></a>
 </p>
 
 <p align="center">
@@ -15,6 +21,7 @@
 <a href="#tecnologias">🛠 Tecnologias</a> •
 <a href="#arquitetura">🏗 Arquitetura</a> •
 <a href="#demonstração">📱 Demonstração</a> •
+<a href="#instalação-e-execução-local">🚀 Instalação</a> •
 <a href="#autor">👨‍💻 Autor</a>
 </p>
 
@@ -26,7 +33,7 @@ O **IsoHome** é um aplicativo mobile desenvolvido para facilitar o gerenciament
 
 A aplicação oferece uma experiência voltada à praticidade, com cronômetros integrados, acompanhamento do progresso das sessões e registro do histórico de atividades.
 
-Um dos principais objetivos do projeto é proporcionar uma experiência offline, utilizando armazenamento local com SQLite para manter os dados dos treinos diretamente no dispositivo.
+O app segue uma arquitetura **offline-first**: todos os dados de treino são gravados primeiro no **SQLite local** do dispositivo, e uma fila de sincronização envia as sessões pendentes para a **isohome-api** quando houver conexão. Ou seja, o treino funciona sem internet; a API é usada apenas para sincronizar o histórico entre dispositivos.
 
 O projeto também foi desenvolvido com foco no aprofundamento de conhecimentos em desenvolvimento mobile, explorando React Native, Expo, persistência de dados e interações nativas.
 
@@ -36,7 +43,7 @@ O projeto também foi desenvolvido com foco no aprofundamento de conhecimentos e
 
 ### 🏋️ Gerenciamento de treinos
 
-Organização das rotinas de treinamento em Treino A e Treino B, permitindo acompanhar os exercícios e suas respectivas séries durante cada sessão.
+Organização das rotinas de treinamento em Treino A e Treino B, permitindo acompanhar os exercícios e suas respectivas séries durante cada sessão, com um ciclo de 12 semanas dividido em fases.
 
 ### ⏱️ Cronômetros por exercício
 
@@ -46,25 +53,40 @@ Temporizadores integrados para acompanhar o tempo de execução dos exercícios 
 
 Marcação de séries concluídas, atualização do progresso da sessão e acionamento automático do cronômetro de descanso após a conclusão de uma série.
 
-### 📳 Feedback tátil
+- Controles rápidos de **+15s**, **+30s** e **Pular** na barra de descanso.
+- Seletor de descanso padrão (**30s / 60s / 90s / 120s**) persistido localmente.
 
-Integração com Expo Haptics para fornecer respostas táteis durante as interações com os cronômetros, melhorando a experiência de utilização.
+### 🔔 Som e feedback tátil
 
-### 📊 Histórico de atividades
+Aviso sonoro curto (`expo-audio`) e vibração (`expo-haptics`) ao final das contagens, com opção de **mutar o som** que fica salva no SQLite.
 
-Registro das sessões concluídas, permitindo consultar o histórico de treinos e acompanhar as atividades realizadas.
+### 📊 Métricas por série
+
+Registro opcional de **carga (kg)**, **repetições** ou **tempo sustentado (s)** ao concluir cada série, sem atrapalhar a marcação rápida com um toque.
+
+### ⏳ Duração real da sessão
+
+Cronômetro discreto que inicia quando a primeira série é marcada (ou o primeiro timer começa) e salva a duração real do treino ao finalizar.
+
+### 📅 Histórico de atividades
+
+Registro das sessões concluídas com duração, número de séries e um **calendário mensal** que destaca os dias em que houve treino.
 
 ### 💾 Armazenamento offline
 
-Persistência local utilizando SQLite, permitindo armazenar informações sobre os treinos, sessões concluídas, semana atual e próximo treino sugerido sem depender de uma conexão com a internet.
+Persistência local utilizando SQLite, armazenando treinos, sessões concluídas, semana atual, próximo treino sugerido e preferências do usuário sem depender de conexão.
 
 ### 📱 Interface mobile
 
-Interface desenvolvida com foco na utilização em dispositivos móveis, priorizando praticidade, organização das informações e facilidade de interação durante os exercícios.
+Interface dark desenvolvida com foco na utilização em dispositivos móveis, priorizando praticidade, organização das informações e facilidade de interação durante os exercícios.
 
 ---
 
 ## 📱 Demonstração
+
+<p align="center">
+  <img src="./docs/screenshots/demo.gif" width="260" alt="Demonstração das interações do IsoHome"/>
+</p>
 
 <table align="center">
   <tr>
@@ -74,16 +96,32 @@ Interface desenvolvida com foco na utilização em dispositivos móveis, prioriz
   </tr>
   <tr>
     <td align="center">
-      <img src="./docs/screenshots/home.jpg" width="220" alt="Tela principal do IsoHome"/>
+      <img src="./docs/screenshots/home.jpeg" width="220" alt="Tela principal do IsoHome"/>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/timer.jpg" width="220" alt="Cronômetro do IsoHome"/>
+      <img src="./docs/screenshots/timer.jpeg" width="220" alt="Cronômetro do IsoHome"/>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/history.jpg" width="220" alt="Histórico de treinos do IsoHome"/>
+      <img src="./docs/screenshots/history.jpeg" width="220" alt="Histórico de treinos do IsoHome"/>
     </td>
   </tr>
 </table>
+
+> As capturas são atualizadas a cada versão do app. Para uma prévia rápida das interações, rode o projeto localmente com `npx expo start`.
+
+### 🔄 Atualizações OTA (EAS Update)
+
+O app usa `expo-updates` + EAS Update para receber atualizações de JavaScript e interface **sem precisar reinstalar o APK**. Ao abrir o app, a atualização é baixada em segundo plano e aplicada na próxima inicialização.
+
+- `runtimeVersion` usa a política `appVersion`: uma atualização só é entregue a builds com a mesma versão do app.
+- O perfil `preview` do EAS usa o canal `preview` e o `production` usa o canal `production`.
+- O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente uma atualização no canal `production` a cada push na `main`.
+
+---
+
+## 👀 Social Preview
+
+Para configurar a imagem de preview do repositório no GitHub, use um banner de **1280×640 px**. As instruções e a recomendação estão em [`docs/social-preview.md`](./docs/social-preview.md).
 
 ---
 
@@ -92,7 +130,8 @@ Interface desenvolvida com foco na utilização em dispositivos móveis, prioriz
 ### Front-End / Mobile
 
 - [React Native](https://reactnative.dev/)
-- [Expo](https://expo.dev/)
+- [React](https://react.dev/)
+- [Expo](https://expo.dev/) (SDK 58)
 
 ### Banco de dados
 
@@ -100,9 +139,19 @@ Interface desenvolvida com foco na utilização em dispositivos móveis, prioriz
 
 ### Recursos e bibliotecas
 
+- [Expo Audio](https://docs.expo.dev/versions/latest/sdk/audio/)
 - [Expo Haptics](https://docs.expo.dev/versions/latest/sdk/haptics/)
+- [Expo Updates](https://docs.expo.dev/versions/latest/sdk/updates/)
+- [React Native Safe Area Context](https://docs.expo.dev/versions/latest/sdk/safe-area-context/)
 - [Lucide React Native](https://lucide.dev/)
 - [React Native SVG](https://github.com/software-mansion/react-native-svg)
+
+### Qualidade
+
+- [ESLint](https://eslint.org/) com [`eslint-config-expo`](https://docs.expo.dev/guides/using-eslint/)
+- [Prettier](https://prettier.io/)
+- [Node Test Runner](https://nodejs.org/api/test.html)
+- [GitHub Actions](./.github/workflows/ci.yml)
 
 ### Build e distribuição
 
@@ -112,28 +161,142 @@ Interface desenvolvida com foco na utilização em dispositivos móveis, prioriz
 
 ## 🏗 Arquitetura
 
-O IsoHome utiliza React Native em conjunto com o ecossistema Expo para desenvolver uma aplicação mobile com armazenamento local.
+```
+isohome-app/
+├── App.js                     # Tela principal e orquestração da sessão
+├── src/
+│   ├── components/            # ExerciseCard, Timer, RestTimerBar, HistoryModal...
+│   ├── data/                  # Definição dos treinos A/B e fases do ciclo
+│   ├── hooks/                 # useTimerFeedback (som + haptics)
+│   ├── services/              # database (SQLite), api (HTTP), sync, feedback
+│   ├── theme/                 # Paleta de cores dark
+│   └── utils/                 # Formatação, calendário e normalização de métricas
+├── tests/                     # Testes unitários dos utilitários
+├── docs/screenshots/          # Capturas usadas no README
+└── assets/                    # Ícones e sons locais
+```
 
-A estrutura da aplicação envolve os seguintes componentes:
+### Fluxo offline-first
 
-- **Interface:** responsável pela apresentação das telas e interação com o usuário.
-- **Lógica da aplicação:** responsável pelo gerenciamento dos treinos, séries, cronômetros e progresso das sessões.
-- **Banco de dados local:** responsável pela persistência das informações utilizando SQLite.
-- **Recursos nativos:** integração com funcionalidades do dispositivo, como feedback tátil.
+1. A UI grava séries e métricas no estado local.
+2. Ao finalizar, `src/services/database.js` persiste a sessão em `workout_sessions` e as séries em `set_logs` no SQLite.
+3. `src/services/sync.js` busca sessões sem `remote_id` (fila local) e envia para `POST /api/workouts` via `src/services/api.js`.
+4. Quando a API responde, a sessão é marcada com `remote_id` e `synced_at`, saindo da fila.
 
-O armazenamento local permite que os principais recursos do aplicativo funcionem sem depender de serviços externos ou APIs.
+Se a API estiver indisponível, os dados permanecem no dispositivo e a sincronização é tentada novamente na próxima abertura do app.
+
+### Modelo de dados local
+
+- `app_state`: semana atual, último treino, preferência de som e descanso padrão.
+- `workout_sessions`: sessão concluída, duração, cliente e estado de sincronização.
+- `set_logs`: séries concluídas com carga, repetições e tempo sustentado opcionais.
 
 ---
 
-## 🚀 Build Android
+## 🚀 Instalação e Execução Local
 
-O projeto utiliza EAS Build para gerar versões instaláveis do aplicativo Android.
+### Pré-requisitos
+
+- [Node.js](https://nodejs.org/) **>= 20**
+- npm
+- [Expo Go](https://expo.dev/go) no celular ou um development build
+- Opcional: Android Studio / Xcode para builds nativos
+
+### Passos
+
+```bash
+# 1. Clone o repositório
+git clone https://github.com/Dferreiraz/isohome-app.git
+cd isohome-app
+
+# 2. Instale as dependências
+npm install
+
+# 3. Configure as variáveis de ambiente
+cp .env.example .env
+# No Windows (PowerShell): Copy-Item .env.example .env
+
+# 4. Inicie o Expo
+npx expo start
+```
+
+Escaneie o QR code com o Expo Go (Android) ou com a câmera (iOS) e o app abrirá no dispositivo.
+
+> O app funciona offline sem a API configurada; a URL só é necessária para sincronizar o histórico.
+
+---
+
+## 🔐 Variáveis de Ambiente
+
+As variáveis são lidas em tempo de build pelo Expo. Use o arquivo `.env` (não versionado) baseado em [`.env.example`](./.env.example).
+
+| Variável              | Obrigatória | Padrão                             | Descrição                                                    |
+| --------------------- | ----------- | ---------------------------------- | ------------------------------------------------------------ |
+| `EXPO_PUBLIC_API_URL` | Não         | `https://isohome-api.onrender.com` | URL base da isohome-api usada na sincronização do histórico. |
+
+```env
+EXPO_PUBLIC_API_URL=https://isohome-api.onrender.com
+```
+
+> Nunca versione o `.env`. Ele já está coberto pelo `.gitignore`.
+
+---
+
+## ✅ Qualidade e Testes
+
+| Comando                | Descrição                                               |
+| ---------------------- | ------------------------------------------------------- |
+| `npm run lint`         | ESLint com `eslint-config-expo`                         |
+| `npm run format`       | Formata o projeto com Prettier                          |
+| `npm run format:check` | Verifica se o código está formatado                     |
+| `npm test`             | Testes unitários dos utilitários com o Node Test Runner |
+
+Os testes cobrem formatação de tempo/duração, geração do calendário mensal e normalização de métricas. O CI roda lint e testes em cada push e pull request para `main`.
+
+---
+
+## 📦 Build e Deploy
+
+O projeto utiliza EAS Build para gerar versões instaláveis do aplicativo Android e EAS Update para distribuir atualizações OTA.
 
 Para gerar um APK utilizando o perfil `preview`:
 
 ```bash
 npx eas-cli@latest build -p android --profile preview
 ```
+
+### OTA via GitHub Actions
+
+O workflow `.github/workflows/eas-update.yml` roda a cada push na `main`: instala as dependências, roda lint e testes e publica uma atualização com `eas update --branch production --auto --non-interactive`.
+
+Para habilitar, configure:
+
+1. **`EXPO_TOKEN`** em _GitHub → Settings → Secrets and variables → Actions → New repository secret_. Gere o token em [expo.dev](https://expo.dev/) em _Access tokens_ (ou `npx eas-cli@latest whoami` para conferir a conta autenticada).
+2. Opcional: **`EXPO_PUBLIC_API_URL`** como secret, caso queira sobrescrever a URL padrão da API no bundle OTA.
+
+Depois do primeiro build com canal, confirme o vínculo canal → branch:
+
+```bash
+npx eas-cli@latest channel:edit preview --branch preview
+npx eas-cli@latest channel:edit production --branch production
+```
+
+Para publicar manualmente:
+
+```bash
+npx eas-cli@latest update --branch production --auto
+```
+
+---
+
+## 🗺️ Roadmap
+
+- [ ] Migrar o código para TypeScript (ou JSDoc tipado)
+- [ ] Testes de componentes com Testing Library
+- [ ] Testes E2E do fluxo principal com Maestro
+- [ ] Link de demo pública (Expo Go / EAS preview)
+- [x] Atualizações OTA com `expo-updates`
+- [ ] Monitoramento de erros com Sentry
 
 ---
 
@@ -146,6 +309,14 @@ Desenvolvedor responsável pela idealização e desenvolvimento do IsoHome.
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Davi_Ferreira-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/davirobertoferreira/)
 
 [![Gmail](https://img.shields.io/badge/Gmail-Contato-D14836?style=for-the-badge&logo=gmail&logoColor=white)](mailto:davi2580vege@gmail.com)
+
+---
+
+## 📄 Licença
+
+Distribuído sob a licença **MIT**. Veja [`LICENSE`](./LICENSE) para mais detalhes.
+
+Copyright (c) 2026 Davi Ferreira.
 
 ---
 

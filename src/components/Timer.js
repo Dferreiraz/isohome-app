@@ -84,6 +84,10 @@ export function Timer({
           ]}
           onPress={handleToggle}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isRunning ? 'Pausar cronômetro' : 'Iniciar cronômetro'
+          }
         >
           {isRunning ? (
             <Pause size={18} color={colors.textPrimary} />
@@ -96,6 +100,8 @@ export function Timer({
           style={styles.buttonReset}
           onPress={handleReset}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Reiniciar cronômetro"
         >
           <RotateCcw size={18} color={colors.textSecondary} />
         </TouchableOpacity>

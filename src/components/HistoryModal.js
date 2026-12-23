@@ -18,9 +18,11 @@ import {
   Clock,
 } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { MonthlyCalendar } from './MonthlyCalendar'
+import { getCalendarMonth, shiftMonth } from '../utils/calendar'
+import { formatDate, formatDuration } from '../utils/format'
 import { colors } from '../theme/colors'
 
-const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 const MONTH_NAMES = [
   'Janeiro',
   'Fevereiro',
@@ -35,97 +37,6 @@ const MONTH_NAMES = [
   'Novembro',
   'Dezembro',
 ]
-
-function formatDate(isoString) {
-  const date = new Date(isoString)
-  return date.toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function formatDuration(totalSeconds) {
-  const seconds = Math.max(0, Math.round(Number(totalSeconds) || 0))
-  const minutes = Math.floor(seconds / 60)
-  const rest = seconds % 60
-
-  if (minutes >= 60) {
-    const hours = Math.floor(minutes / 60)
-    const remainingMinutes = minutes % 60
-    return `${hours}h ${String(remainingMinutes).padStart(2, '0')}min`
-  }
-
-  return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
-}
-
-function getCalendarMonth(sessions) {
-  const latest = sessions[0]
-  const date = latest?.completed_at ? new Date(latest.completed_at) : new Date()
-  return { year: date.getFullYear(), month: date.getMonth() }
-}
-
-function shiftMonth({ year, month }, delta) {
-  const date = new Date(year, month + delta, 1)
-  return { year: date.getFullYear(), month: date.getMonth() }
-}
-
-function MonthlyCalendar({ sessions, reference }) {
-  const workoutDays = new Set()
-
-  for (const session of sessions) {
-    const date = new Date(session.completed_at)
-    if (
-      date.getFullYear() === reference.year &&
-      date.getMonth() === reference.month
-    ) {
-      workoutDays.add(date.getDate())
-    }
-  }
-
-  const daysInMonth = new Date(reference.year, reference.month + 1, 0).getDate()
-  const firstWeekday = new Date(reference.year, reference.month, 1).getDay()
-  const cells = []
-
-  for (let i = 0; i < firstWeekday; i += 1) cells.push(null)
-  for (let day = 1; day <= daysInMonth; day += 1) cells.push(day)
-
-  return (
-    <View style={styles.calendar}>
-      <View style={styles.weekdayRow}>
-        {WEEKDAYS.map((label, index) => (
-          <Text key={`${label}-${index}`} style={styles.weekday}>
-            {label}
-          </Text>
-        ))}
-      </View>
-      <View style={styles.daysGrid}>
-        {cells.map((day, index) => (
-          <View key={day === null ? `empty-${index}` : `day-${day}`} style={styles.dayCell}>
-            {day !== null && (
-              <View
-                style={[
-                  styles.dayInner,
-                  workoutDays.has(day) && styles.dayWorkout,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dayText,
-                    workoutDays.has(day) && styles.dayTextWorkout,
-                  ]}
-                >
-                  {day}
-                </Text>
-              </View>
-            )}
-          </View>
-        ))}
-      </View>
-    </View>
-  )
-}
 
 export function HistoryModal({
   visible,
@@ -178,6 +89,8 @@ export function HistoryModal({
               style={styles.closeBtn}
               onPress={handleClose}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Fechar histórico"
             >
               <X size={18} color={colors.textSecondary} />
             </TouchableOpacity>
@@ -199,6 +112,8 @@ export function HistoryModal({
                   style={styles.monthBtn}
                   onPress={() => setMonthOffset((prev) => prev - 1)}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mês anterior"
                 >
                   <ChevronLeft size={16} color={colors.textPrimary} />
                 </TouchableOpacity>
@@ -209,15 +124,14 @@ export function HistoryModal({
                   style={styles.monthBtn}
                   onPress={() => setMonthOffset((prev) => prev + 1)}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Próximo mês"
                 >
                   <ChevronRight size={16} color={colors.textPrimary} />
                 </TouchableOpacity>
               </View>
 
-              <MonthlyCalendar
-                sessions={sessions}
-                reference={calendarMonth}
-              />
+              <MonthlyCalendar sessions={sessions} reference={calendarMonth} />
 
               <FlatList
                 data={sessions}
@@ -225,7 +139,11 @@ export function HistoryModal({
                 style={styles.listView}
                 contentContainerStyle={styles.list}
                 renderItem={({ item }) => (
-                  <View style={styles.item}>
+                  <View
+                    style={styles.item}
+                    accessible
+                    accessibilityLabel={`Treino ${item.workout_type}, semana ${item.week_number}, ${item.total_sets} séries, concluído em ${formatDate(item.completed_at)}`}
+                  >
                     <View style={styles.itemLeft}>
                       <CheckCircle2 size={18} color={colors.accent} />
                       <View style={styles.itemInfo}>
@@ -262,6 +180,8 @@ export function HistoryModal({
               style={styles.clearBtn}
               onPress={handleClearPress}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Limpar histórico de treinos"
             >
               <Trash2 size={16} color={colors.danger} />
               <Text style={styles.clearBtnText}>Limpar histórico</Text>
@@ -349,54 +269,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  calendar: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    marginBottom: 12,
-  },
-  weekdayRow: {
-    flexDirection: 'row',
-    marginBottom: 4,
-  },
-  weekday: {
-    width: `${100 / 7}%`,
-    textAlign: 'center',
-    color: colors.textSecondary,
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  daysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  dayCell: {
-    width: `${100 / 7}%`,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 2,
-  },
-  dayInner: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayWorkout: {
-    backgroundColor: colors.accent,
-  },
-  dayText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-  dayTextWorkout: {
-    color: colors.background,
-    fontWeight: '800',
   },
   list: {
     gap: 10,
