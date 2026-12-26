@@ -70,7 +70,11 @@ Cronômetro discreto que inicia quando a primeira série é marcada (ou o primei
 
 ### 📅 Histórico de atividades
 
-Registro das sessões concluídas com duração, número de séries e um **calendário mensal** que destaca os dias em que houve treino.
+Registro das sessões concluídas com duração, número de séries e um **calendário mensal** que destaca os dias em que houve treino. Cada sessão do histórico é clicável e abre um detalhamento com data, semana, duração e as séries registradas (carga, repetições e tempo sustentado). O detalhe é lido primeiro do SQLite local e, se estiver incompleto e houver conexão, usa `GET /api/workouts/:id` como fallback.
+
+### 📈 Progressão visual por exercício
+
+Cada exercício do treino tem a ação **Ver progressão**, que mostra um resumo de recordes pessoais (PR) — maior carga, mais repetições e maior tempo sustentado — e uma lista cronológica de sessões com barras proporcionais de evolução. Tudo com componentes leves do React Native, sem bibliotecas de gráficos.
 
 ### 🧩 Catálogo de exercícios (CRUD)
 
@@ -88,6 +92,15 @@ Persistência local utilizando SQLite, armazenando treinos, sessões concluídas
 ### 📱 Interface mobile
 
 Interface dark desenvolvida com foco na utilização em dispositivos móveis, priorizando praticidade, organização das informações e facilidade de interação durante os exercícios.
+
+---
+
+## 🆕 Novidades da v1.3.0
+
+- **Detalhe da sessão no histórico:** toque em uma sessão para abrir data, semana, duração e a lista de exercícios com cada série (`set_number`, carga, repetições e tempo). Leitura offline-first no SQLite com fallback em `GET /api/workouts/:id`.
+- **Progressão visual por exercício:** botão **Ver progressão** em cada card, com lista cronológica e barras proporcionais de carga, tempo sustentado ou repetições.
+- **Recordes pessoais (PR):** resumo de maior carga, mais repetições e maior tempo por exercício.
+- **Testes:** novas suítes unitárias para detalhe de sessão, cálculo de PR e progressão.
 
 ---
 
@@ -126,7 +139,7 @@ O app usa `expo-updates` + EAS Update para receber atualizações de JavaScript 
 - O perfil `preview` do EAS usa o canal `preview` e o `production` usa o canal `production`.
 - O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente uma atualização no canal `production` a cada push na `main` (exceto commits apenas de documentação/tooling).
 
-> ⚠️ **Build nativo necessário:** a v1.2.0 adiciona `expo-updates` e muda o `runtimeVersion` para `1.2.0`. Um APK da v1.1 não recebe OTA da linha 1.2; gere um novo build com EAS Build após o bump.
+> ⚠️ **Build nativo necessário:** a v1.3.0 muda o `runtimeVersion` para `1.3.0`. Um APK da v1.2 não recebe OTA da linha 1.3; após o bump, gere um novo build com EAS Build (`npx eas-cli@latest build -p android --profile preview` ou `production`) e publique a atualização correspondente.
 
 ---
 
@@ -176,12 +189,12 @@ Para configurar a imagem de preview do repositório no GitHub, use um banner de 
 isohome-app/
 ├── App.js                     # Tela principal e orquestração da sessão
 ├── src/
-│   ├── components/            # ExerciseCard, Timer, RestTimerBar, HistoryModal...
+│   ├── components/            # ExerciseCard, Timer, RestTimerBar, modais de histórico e progressão
 │   ├── data/                  # Definição dos treinos A/B e fases do ciclo
 │   ├── hooks/                 # sessão, preferências, progressão e feedback
 │   ├── services/              # database (SQLite), db/ (repositórios), api, sync
 │   ├── theme/                 # Paleta de cores dark
-│   └── utils/                 # Formatação, calendário e normalização de métricas
+│   └── utils/                 # Formatação, calendário, detalhe de sessão, PR e métricas
 ├── tests/                     # Testes unitários dos utilitários
 ├── docs/screenshots/          # Capturas usadas no README
 └── assets/                    # Ícones e sons locais
@@ -194,6 +207,8 @@ isohome-app/
 3. `src/services/sync.js` busca sessões sem `remote_id` (fila local) e envia para `POST /api/workouts` via `src/services/api.js`.
 4. Quando a API responde, a sessão é marcada com `remote_id` e `synced_at`, saindo da fila.
 5. O catálogo de exercícios e suas alternativas ficam em `exercises`/`exercise_alternatives`; mutações locais são empurradas de forma best-effort para `/api/exercises` e `/api/exercises/:id/alternatives`, e o último registro é consultado em `/api/exercises/:id/last` quando há conexão.
+6. O detalhe de uma sessão do histórico é montado a partir de `workout_sessions` + `set_logs` no SQLite; apenas se faltarem séries locais e houver `remote_id`, o app tenta `GET /api/workouts/:id` como fallback silencioso.
+7. A progressão por exercício agrega o histórico local de `set_logs` em sessões cronológicas, calcula PRs e barras proporcionais em funções puras de `src/utils/`.
 
 Se a API estiver indisponível, os dados permanecem no dispositivo e a sincronização é tentada novamente na próxima abertura do app.
 
@@ -263,7 +278,7 @@ EXPO_PUBLIC_API_URL=https://isohome-api.onrender.com
 | `npm run format:check` | Verifica se o código está formatado                     |
 | `npm test`             | Testes unitários dos utilitários com o Node Test Runner |
 
-Os testes cobrem formatação de tempo/duração, geração do calendário mensal e normalização de métricas. O CI roda lint e testes em cada push e pull request para `main`.
+Os testes cobrem formatação de tempo/duração, geração do calendário mensal, normalização de métricas, CRUD/alternativas de exercícios, detalhe de sessão (local e remoto), cálculo de recordes pessoais (PR) e progressão por exercício. O CI roda lint e testes em cada push e pull request para `main`.
 
 ---
 

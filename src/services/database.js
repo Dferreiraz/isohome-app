@@ -3,6 +3,7 @@ export {
   archiveExercise,
   createExercise,
   getExerciseById,
+  getExerciseHistory,
   getLastExerciseLog,
   listActiveExercises,
   listAllAlternatives,
@@ -22,6 +23,7 @@ export {
   clearWorkoutHistory,
   getPendingWorkouts,
   getWorkoutHistory,
+  getWorkoutSessionDetail,
   markWorkoutSynced,
   saveWorkoutSession,
 } from './db/workoutsRepository'

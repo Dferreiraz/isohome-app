@@ -31,6 +31,7 @@ import { RestTimerBar } from './src/components/RestTimerBar'
 import { HistoryModal } from './src/components/HistoryModal'
 import { SessionTimer } from './src/components/SessionTimer'
 import { ExercisesManagerModal } from './src/components/ExercisesManagerModal'
+import { ExerciseProgressionModal } from './src/components/ExerciseProgressionModal'
 import { WORKOUTS, CYCLE_PHASES } from './src/data/workouts'
 import {
   initDatabase,
@@ -56,6 +57,7 @@ import {
 import { useAppSettings } from './src/hooks/useAppSettings'
 import { useWorkoutSession } from './src/hooks/useWorkoutSession'
 import { useExerciseProgression } from './src/hooks/useExerciseProgression'
+import { useExerciseProgressionView } from './src/hooks/useExerciseProgressionView'
 import { colors } from './src/theme/colors'
 import { homeStyles as styles } from './src/theme/homeStyles'
 
@@ -127,6 +129,15 @@ function IsoHomeScreen() {
     displayedExerciseIds,
     progressionRefresh
   )
+
+  const {
+    progressionExercise,
+    progressionLogs,
+    progressionLoading,
+    progressionError,
+    openProgression,
+    closeProgression,
+  } = useExerciseProgressionView()
 
   const {
     completedSets,
@@ -490,6 +501,7 @@ function IsoHomeScreen() {
             lastLog={lastLogs[exercise.id]}
             alternatives={getAlternativesFor(exercise)}
             onSwapAlternative={handleSwapAlternative}
+            onOpenProgression={openProgression}
           />
         ))}
 
@@ -536,6 +548,15 @@ function IsoHomeScreen() {
         onUpdate={handleUpdateExercise}
         onArchive={handleArchiveExercise}
         onSetAlternatives={handleSetExerciseAlternatives}
+      />
+
+      <ExerciseProgressionModal
+        visible={progressionExercise !== null}
+        exercise={progressionExercise}
+        logs={progressionLogs}
+        loading={progressionLoading}
+        error={progressionError}
+        onClose={closeProgression}
       />
     </SafeAreaView>
   )

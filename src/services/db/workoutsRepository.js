@@ -1,4 +1,5 @@
 import { toNullableInteger, toNullableNumber } from '../../utils/metrics'
+import { buildSessionDetail } from '../../utils/sessionDetail'
 import { generateUuid } from '../../utils/uuid'
 import { getDb } from './connection'
 
@@ -68,11 +69,37 @@ export async function getWorkoutHistory(limit = 30) {
   try {
     const db = await getDb()
     return await db.getAllAsync(
-      'SELECT id, workout_type, week_number, total_sets, completed_at, duration_seconds FROM workout_sessions ORDER BY id DESC LIMIT ?',
+      'SELECT id, workout_type, week_number, total_sets, completed_at, duration_seconds, remote_id FROM workout_sessions ORDER BY id DESC LIMIT ?',
       [limit]
     )
   } catch (error) {
     console.error('Falha ao carregar o histórico de treinos', error)
+    throw error
+  }
+}
+
+export async function getWorkoutSessionDetail(sessionId) {
+  try {
+    const db = await getDb()
+    const session = await db.getFirstAsync(
+      'SELECT id, workout_type, week_number, total_sets, completed_at, duration_seconds, remote_id FROM workout_sessions WHERE id = ?',
+      [sessionId]
+    )
+
+    if (!session) return null
+
+    const setLogs = await db.getAllAsync(
+      `SELECT sl.id, sl.exercise_id, sl.set_number, sl.weight_kg, sl.reps, sl.duration_seconds, e.name AS exercise_name
+       FROM set_logs sl
+       LEFT JOIN exercises e ON e.id = sl.exercise_id
+       WHERE sl.session_id = ?
+       ORDER BY sl.id ASC`,
+      [sessionId]
+    )
+
+    return buildSessionDetail(session, setLogs)
+  } catch (error) {
+    console.error('Falha ao carregar os detalhes da sessão', error)
     throw error
   }
 }

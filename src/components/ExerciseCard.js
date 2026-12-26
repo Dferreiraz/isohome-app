@@ -6,7 +6,13 @@ import {
   TextInput,
   StyleSheet,
 } from 'react-native'
-import { Check, ChevronDown, ChevronUp, Repeat } from 'lucide-react-native'
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Repeat,
+  TrendingUp,
+} from 'lucide-react-native'
 import { Timer } from './Timer'
 import { formatLastLog } from '../utils/exercise'
 import { colors } from '../theme/colors'
@@ -22,6 +28,7 @@ export function ExerciseCard({
   lastLog,
   alternatives = [],
   onSwapAlternative,
+  onOpenProgression,
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
@@ -99,6 +106,19 @@ export function ExerciseCard({
 
       {expanded && (
         <Text style={styles.instructions}>{exercise.instructions}</Text>
+      )}
+
+      {onOpenProgression && (
+        <TouchableOpacity
+          style={styles.progressionBtn}
+          onPress={() => onOpenProgression(exercise)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={`Ver progressão de ${exercise.name}`}
+        >
+          <TrendingUp size={13} color={colors.primary} />
+          <Text style={styles.progressionBtnText}>Ver progressão</Text>
+        </TouchableOpacity>
       )}
 
       {alternatives.length > 0 && onSwapAlternative && (
@@ -281,6 +301,24 @@ const styles = StyleSheet.create({
   alternativesSection: {
     marginTop: 12,
     gap: 6,
+  },
+  progressionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginTop: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: 'rgba(37, 99, 235, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(37, 99, 235, 0.4)',
+  },
+  progressionBtnText: {
+    color: colors.textPrimary,
+    fontSize: 11,
+    fontWeight: '700',
   },
   alternativesLabel: {
     color: colors.textSecondary,
