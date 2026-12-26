@@ -251,6 +251,35 @@ export async function getLastExerciseLog(exerciseId) {
   }
 }
 
+export async function getExerciseHistory(exerciseId, limit = 30) {
+  try {
+    const db = await getDb()
+    const rows = await db.getAllAsync(
+      `SELECT sl.id, sl.session_id, sl.exercise_id, sl.set_number, sl.weight_kg, sl.reps, sl.duration_seconds, ws.completed_at
+       FROM set_logs sl
+       JOIN workout_sessions ws ON ws.id = sl.session_id
+       WHERE sl.exercise_id = ?
+       ORDER BY ws.completed_at DESC, sl.id DESC
+       LIMIT ?`,
+      [exerciseId, limit]
+    )
+
+    return rows.map((row) => ({
+      id: row.id,
+      sessionId: row.session_id,
+      exerciseId: row.exercise_id,
+      setNumber: row.set_number,
+      weightKg: row.weight_kg,
+      reps: row.reps,
+      durationSeconds: row.duration_seconds,
+      completedAt: row.completed_at,
+    }))
+  } catch (error) {
+    console.error('Falha ao carregar o histórico do exercício', error)
+    throw error
+  }
+}
+
 export async function markExerciseSynced(id) {
   try {
     const db = await getDb()

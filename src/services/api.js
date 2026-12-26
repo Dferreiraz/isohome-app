@@ -58,6 +58,10 @@ export function getRemoteWorkouts(limit = 30) {
   return request(`/api/workouts?limit=${limit}`)
 }
 
+export function getRemoteWorkoutDetail(id) {
+  return request(`/api/workouts/${id}`)
+}
+
 export function createRemoteWorkout({
   workoutType,
   weekNumber,
