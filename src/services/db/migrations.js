@@ -1,6 +1,7 @@
 import { WORKOUTS } from '../../data/workouts'
 import { generateUuid } from '../../utils/uuid'
 import { getDb } from './connection'
+import { seedDefaultRoutines } from './routinesRepository'
 
 async function ensureColumn(db, table, column, definition) {
   const columns = await db.getAllAsync(`PRAGMA table_info(${table})`)
@@ -34,6 +35,14 @@ async function migrateDatabase(db) {
     'default_rest_seconds',
     'INTEGER NOT NULL DEFAULT 60'
   )
+  await ensureColumn(db, 'app_state', 'display_name', 'TEXT')
+  await ensureColumn(
+    db,
+    'app_state',
+    'onboarding_completed',
+    'INTEGER DEFAULT 0'
+  )
+  await ensureColumn(db, 'app_state', 'active_routine_id', 'TEXT')
 
   const missingClientIds = await db.getAllAsync(
     'SELECT id FROM workout_sessions WHERE client_id IS NULL'
@@ -80,6 +89,23 @@ async function seedExercises(db) {
 export async function initDatabase() {
   try {
     const db = await getDb()
+
+    const existingAppState = await db.getFirstAsync(
+      `SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name = 'app_state'`
+    )
+    let isLegacyUpgrade = false
+
+    if (existingAppState) {
+      const existingColumns = await db.getAllAsync(
+        'PRAGMA table_info(app_state)'
+      )
+      isLegacyUpgrade =
+        existingColumns.length > 0 &&
+        !existingColumns.some(
+          (column) => column.name === 'onboarding_completed'
+        )
+    }
 
     await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -140,9 +166,42 @@ export async function initDatabase() {
       FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE,
       FOREIGN KEY (alternative_id) REFERENCES exercises (id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS routines (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT,
+      synced_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS routine_exercises (
+      routine_id TEXT NOT NULL,
+      exercise_id TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      sets INTEGER,
+      reps_or_time TEXT,
+      PRIMARY KEY (routine_id, exercise_id),
+      FOREIGN KEY (routine_id) REFERENCES routines (id) ON DELETE CASCADE,
+      FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE
+    );
   `)
     await migrateDatabase(db)
     await seedExercises(db)
+
+    if (isLegacyUpgrade) {
+      const routineCount = await db.getFirstAsync(
+        'SELECT COUNT(*) AS total FROM routines'
+      )
+      if ((routineCount?.total ?? 0) === 0) {
+        await seedDefaultRoutines(db)
+      }
+      await db.runAsync(
+        'UPDATE app_state SET onboarding_completed = 1 WHERE id = 1'
+      )
+    }
   } catch (error) {
     console.error('Falha ao inicializar o banco de dados', error)
     throw error

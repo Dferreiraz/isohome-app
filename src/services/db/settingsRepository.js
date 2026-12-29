@@ -17,12 +17,17 @@ export async function getAppSettings() {
   try {
     const db = await getDb()
     const row = await db.getFirstAsync(
-      'SELECT sound_enabled, default_rest_seconds FROM app_state WHERE id = 1'
+      `SELECT sound_enabled, default_rest_seconds, display_name,
+              onboarding_completed, active_routine_id
+         FROM app_state WHERE id = 1`
     )
 
     return {
       soundEnabled: row ? row.sound_enabled !== 0 : true,
       defaultRestSeconds: row?.default_rest_seconds ?? 60,
+      displayName: row?.display_name ?? null,
+      onboardingCompleted: row?.onboarding_completed === 1,
+      activeRoutineId: row?.active_routine_id ?? null,
     }
   } catch (error) {
     console.error('Falha ao ler as preferências do app', error)
@@ -63,6 +68,46 @@ export async function updateCurrentWeek(week) {
     ])
   } catch (error) {
     console.error('Falha ao atualizar a semana atual', error)
+    throw error
+  }
+}
+
+export async function setDisplayName(name) {
+  try {
+    const db = await getDb()
+    const value =
+      name === null || name === undefined ? null : String(name).trim()
+    await db.runAsync('UPDATE app_state SET display_name = ? WHERE id = 1', [
+      value || null,
+    ])
+  } catch (error) {
+    console.error('Falha ao salvar o nome de exibição', error)
+    throw error
+  }
+}
+
+export async function setOnboardingCompleted(completed) {
+  try {
+    const db = await getDb()
+    await db.runAsync(
+      'UPDATE app_state SET onboarding_completed = ? WHERE id = 1',
+      [completed ? 1 : 0]
+    )
+  } catch (error) {
+    console.error('Falha ao salvar o estado do onboarding', error)
+    throw error
+  }
+}
+
+export async function setActiveRoutineId(id) {
+  try {
+    const db = await getDb()
+    await db.runAsync(
+      'UPDATE app_state SET active_routine_id = ? WHERE id = 1',
+      [id || null]
+    )
+  } catch (error) {
+    console.error('Falha ao salvar a ficha ativa', error)
     throw error
   }
 }

@@ -15,10 +15,25 @@ export {
 export {
   getAppSettings,
   getCycleState,
+  setActiveRoutineId,
   setDefaultRestSeconds,
+  setDisplayName,
+  setOnboardingCompleted,
   setSoundEnabled,
   updateCurrentWeek,
 } from './db/settingsRepository'
+export {
+  archiveRoutine,
+  createRoutine,
+  duplicateRoutine,
+  getRoutineById,
+  listActiveRoutines,
+  loadDefaultRoutineModel,
+  loadDefaultRoutines,
+  markRoutineSynced,
+  replaceRoutineExercises,
+  updateRoutine,
+} from './db/routinesRepository'
 export {
   clearWorkoutHistory,
   getPendingWorkouts,

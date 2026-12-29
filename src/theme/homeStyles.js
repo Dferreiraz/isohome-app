@@ -22,12 +22,12 @@ export const homeStyles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
   },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -44,6 +44,7 @@ export const homeStyles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
   },
   errorCard: {
     flexDirection: 'row',
@@ -116,29 +117,87 @@ export const homeStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabs: {
+  routineBar: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  routineBarSpacer: {
+    flex: 1,
+  },
+  routineTabs: {
+    flex: 1,
+  },
+  routineTabsContent: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    gap: 8,
     backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 4,
-    marginBottom: 14,
   },
-  tab: {
-    flex: 1,
+  routineManageBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  routineTab: {
     paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 9,
     alignItems: 'center',
+    maxWidth: 180,
   },
-  tabActive: {
+  routineTabActive: {
     backgroundColor: colors.primary,
   },
-  tabText: {
+  routineTabText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
-  tabTextActive: {
+  routineTabTextActive: {
     color: colors.textPrimary,
+  },
+  emptyRoutineCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  emptyRoutineTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  emptyRoutineText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  emptyRoutineBtn: {
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  emptyRoutineBtnText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '800',
   },
   progressSection: {
     marginBottom: 14,
