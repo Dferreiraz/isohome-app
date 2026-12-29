@@ -154,8 +154,8 @@ Interface dark desenvolvida com foco na utilização em dispositivos móveis, pr
 O app usa `expo-updates` + EAS Update para receber atualizações de JavaScript e interface **sem precisar reinstalar o APK**. Ao abrir o app, a atualização é baixada em segundo plano e aplicada na próxima inicialização.
 
 - `runtimeVersion` usa a política `appVersion`: uma atualização só é entregue a builds com a mesma versão do app.
-- O perfil `preview` do EAS usa o canal `preview` e o `production` usa o canal `production`.
-- O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente uma atualização no canal `production` a cada push na `main` (exceto commits apenas de documentação/tooling).
+- O perfil `preview` do EAS usa o canal `preview` (branch `preview`) e o `production` usa o canal `production` (branch `production`).
+- O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente atualizações nas branches `production` e `preview` a cada push na `main` (exceto commits apenas de documentação/tooling), para que tanto builds de produção quanto APKs gerados com `--profile preview` recebam OTA.
 
 > ⚠️ **Build nativo necessário:** a v1.4.0 muda o `runtimeVersion` para `1.4.0` e adiciona o módulo nativo `expo-secure-store`. Um APK da v1.3 não recebe OTA da linha 1.4; após o bump, gere um novo build com EAS Build (`npx eas-cli@latest build -p android --profile preview` ou `production`) e publique a atualização correspondente.
 
@@ -321,7 +321,7 @@ npx eas-cli@latest build -p android --profile preview
 
 ### OTA via GitHub Actions
 
-O workflow `.github/workflows/eas-update.yml` roda a cada push na `main`: instala as dependências, roda lint e testes e publica uma atualização com `eas update --branch production --auto --non-interactive`.
+O workflow `.github/workflows/eas-update.yml` roda a cada push na `main`: instala as dependências, roda lint e testes e publica atualizações com `eas update --branch production --auto --non-interactive` e `eas update --branch preview --auto --non-interactive`, mantendo os canais `production` e `preview` alinhados com as branches de mesmo nome.
 
 Para habilitar, configure:
 
@@ -338,7 +338,11 @@ npx eas-cli@latest channel:edit production --branch production
 Para publicar manualmente:
 
 ```bash
+# Produção
 npx eas-cli@latest update --branch production --auto
+
+# Preview (APKs internos com --profile preview)
+npx eas-cli@latest update --branch preview --auto
 ```
 
 ---

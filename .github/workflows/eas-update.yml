@@ -49,6 +49,9 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-      - name: Publish OTA
+      - name: Publish OTA (production)
         if: steps.expo-token.outputs.available == 'true'
         run: eas update --branch production --auto --non-interactive
+      - name: Publish OTA (preview)
+        if: steps.expo-token.outputs.available == 'true'
+        run: eas update --branch preview --auto --non-interactive
