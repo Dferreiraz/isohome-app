@@ -24,6 +24,7 @@ import { getRemoteWorkoutDetail } from '../services/api'
 import { getWorkoutSessionDetail } from '../services/database'
 import { getCalendarMonth, shiftMonth } from '../utils/calendar'
 import { formatDate, formatDuration } from '../utils/format'
+import { formatWorkoutTitle } from '../utils/routine'
 import {
   hasCompleteSessionDetail,
   normalizeRemoteWorkoutDetail,
@@ -227,13 +228,13 @@ export function HistoryModal({
                       onPress={() => openSessionDetail(item)}
                       activeOpacity={0.8}
                       accessibilityRole="button"
-                      accessibilityLabel={`Treino ${item.workout_type}, semana ${item.week_number}, ${item.total_sets} séries, concluído em ${formatDate(item.completed_at)}. Abrir detalhes da sessão`}
+                      accessibilityLabel={`${formatWorkoutTitle(item.workout_type)}, semana ${item.week_number}, ${item.total_sets} séries, concluído em ${formatDate(item.completed_at)}. Abrir detalhes da sessão`}
                     >
                       <View style={styles.itemLeft}>
                         <CheckCircle2 size={18} color={colors.accent} />
                         <View style={styles.itemInfo}>
                           <Text style={styles.itemTitle}>
-                            Treino {item.workout_type} • Semana{' '}
+                            {formatWorkoutTitle(item.workout_type)} • Semana{' '}
                             {item.week_number}
                           </Text>
                           <Text style={styles.itemDate}>

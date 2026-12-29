@@ -41,9 +41,17 @@ O projeto também foi desenvolvido com foco no aprofundamento de conhecimentos e
 
 ## ⚙️ Funcionalidades
 
-### 🏋️ Gerenciamento de treinos
+### 🏋️ Gerenciamento de fichas de treino
 
-Organização das rotinas de treinamento em Treino A e Treino B, permitindo acompanhar os exercícios e suas respectivas séries durante cada sessão, com um ciclo de 12 semanas dividido em fases.
+Organização das rotinas em **fichas personalizáveis** — como _Treino A_, _Treino B_ ou _Peito e Tríceps_ — com seletor rápido no topo da Home e gerenciador completo para criar, editar, duplicar e arquivar fichas, além de adicionar, remover e reordenar exercícios com séries e repetições/tempo próprios. O ciclo de 12 semanas dividido em fases continua disponível.
+
+### 👋 Onboarding sem login
+
+Na primeira abertura o app pergunta apenas “Como quer ser chamado?” (opcional) e oferece **Criar meu primeiro treino** ou **Usar modelo pronto (Treino A/B em casa)**. Nenhuma conta é exigida; usuários com dados da v1.3 são migrados automaticamente e já entram com as fichas padrão.
+
+### 🔐 Conta opcional (e-mail + senha via JWT)
+
+A autenticação é totalmente opcional: o app funciona offline e sem cadastro. Quem quiser pode entrar ou criar conta pelo modal de conta; o token JWT fica guardado no armazenamento seguro do dispositivo (`expo-secure-store`) e é enviado em `Authorization: Bearer <token>`, sem cookies. Se o token expirar (`401`), a sessão é limpa sem afetar os dados locais do SQLite.
 
 ### ⏱️ Cronômetros por exercício
 
@@ -87,11 +95,21 @@ Gerenciador completo para buscar, criar, editar e arquivar exercícios, com nome
 
 ### 💾 Armazenamento offline
 
-Persistência local utilizando SQLite, armazenando treinos, sessões concluídas, semana atual, próximo treino sugerido e preferências do usuário sem depender de conexão.
+Persistência local utilizando SQLite, armazenando fichas (`routines`/`routine_exercises`), sessões concluídas, semana atual, nome de exibição, estado do onboarding, ficha ativa e preferências do usuário sem depender de conexão.
 
 ### 📱 Interface mobile
 
 Interface dark desenvolvida com foco na utilização em dispositivos móveis, priorizando praticidade, organização das informações e facilidade de interação durante os exercícios.
+
+---
+
+## 🆕 Novidades da v1.4.0
+
+- **Onboarding sem login obrigatório:** campo opcional “Como quer ser chamado?”, criação do primeiro treino customizado, modelo pronto com Treino A/B e atalho discreto para quem já tem conta.
+- **Fichas customizáveis:** novo banco local (`routines` e `routine_exercises`), seletor de ficha ativa no topo da Home e gerenciador para criar, editar, duplicar, arquivar, reordenar exercícios e recarregar o modelo padrão a qualquer momento.
+- **Migração segura da v1.3.0:** quem já tinha sessões ou exercícios salvos recebe automaticamente as fichas Treino A e Treino B e não volta ao onboarding.
+- **Conta/backup opcional via JWT:** cadastro/login por e-mail e senha, token em `expo-secure-store`, envio de `Authorization: Bearer <token>` em todas as requisições (sem cookies), API de `/api/auth/*` e `/api/routines`, e limpeza de sessão em `401` sem perda de dados locais.
+- **Testes:** nova suíte unitária para validação, ordenação, modelo padrão e helpers de sessão de fichas em `src/utils/routine.js`.
 
 ---
 
@@ -139,7 +157,7 @@ O app usa `expo-updates` + EAS Update para receber atualizações de JavaScript 
 - O perfil `preview` do EAS usa o canal `preview` e o `production` usa o canal `production`.
 - O workflow [`.github/workflows/eas-update.yml`](./.github/workflows/eas-update.yml) publica automaticamente uma atualização no canal `production` a cada push na `main` (exceto commits apenas de documentação/tooling).
 
-> ⚠️ **Build nativo necessário:** a v1.3.0 muda o `runtimeVersion` para `1.3.0`. Um APK da v1.2 não recebe OTA da linha 1.3; após o bump, gere um novo build com EAS Build (`npx eas-cli@latest build -p android --profile preview` ou `production`) e publique a atualização correspondente.
+> ⚠️ **Build nativo necessário:** a v1.4.0 muda o `runtimeVersion` para `1.4.0` e adiciona o módulo nativo `expo-secure-store`. Um APK da v1.3 não recebe OTA da linha 1.4; após o bump, gere um novo build com EAS Build (`npx eas-cli@latest build -p android --profile preview` ou `production`) e publique a atualização correspondente.
 
 ---
 
@@ -166,6 +184,7 @@ Para configurar a imagem de preview do repositório no GitHub, use um banner de 
 - [Expo Audio](https://docs.expo.dev/versions/latest/sdk/audio/)
 - [Expo Haptics](https://docs.expo.dev/versions/latest/sdk/haptics/)
 - [Expo Updates](https://docs.expo.dev/versions/latest/sdk/updates/)
+- [Expo Secure Store](https://docs.expo.dev/versions/latest/sdk/securestore/) (token JWT)
 - [React Native Safe Area Context](https://docs.expo.dev/versions/latest/sdk/safe-area-context/)
 - [Lucide React Native](https://lucide.dev/)
 - [React Native SVG](https://github.com/software-mansion/react-native-svg)
@@ -189,12 +208,12 @@ Para configurar a imagem de preview do repositório no GitHub, use um banner de 
 isohome-app/
 ├── App.js                     # Tela principal e orquestração da sessão
 ├── src/
-│   ├── components/            # ExerciseCard, Timer, RestTimerBar, modais de histórico e progressão
+│   ├── components/            # ExerciseCard, Timer, modais de histórico, progressão, fichas, onboarding e conta
 │   ├── data/                  # Definição dos treinos A/B e fases do ciclo
-│   ├── hooks/                 # sessão, preferências, progressão e feedback
-│   ├── services/              # database (SQLite), db/ (repositórios), api, sync
+│   ├── hooks/                 # sessão, preferências, progressão, feedback e autenticação (useAuth)
+│   ├── services/              # database (SQLite), db/ (repositórios), authStorage, api, sync
 │   ├── theme/                 # Paleta de cores dark
-│   └── utils/                 # Formatação, calendário, detalhe de sessão, PR e métricas
+│   └── utils/                 # Formatação, calendário, fichas (routine), detalhe de sessão, PR e métricas
 ├── tests/                     # Testes unitários dos utilitários
 ├── docs/screenshots/          # Capturas usadas no README
 └── assets/                    # Ícones e sons locais
@@ -209,18 +228,26 @@ isohome-app/
 5. O catálogo de exercícios e suas alternativas ficam em `exercises`/`exercise_alternatives`; mutações locais são empurradas de forma best-effort para `/api/exercises` e `/api/exercises/:id/alternatives`, e o último registro é consultado em `/api/exercises/:id/last` quando há conexão.
 6. O detalhe de uma sessão do histórico é montado a partir de `workout_sessions` + `set_logs` no SQLite; apenas se faltarem séries locais e houver `remote_id`, o app tenta `GET /api/workouts/:id` como fallback silencioso.
 7. A progressão por exercício agrega o histórico local de `set_logs` em sessões cronológicas, calcula PRs e barras proporcionais em funções puras de `src/utils/`.
+8. As fichas ficam em `routines`/`routine_exercises`; mutações locais são empurradas de forma best-effort para `/api/routines` e `/api/routines/:id/exercises`. A sessão ativa usa os exercícios da ficha selecionada em `app_state.active_routine_id`.
+9. Quando há token JWT salvo em `expo-secure-store`, `src/services/api.js` envia `Authorization: Bearer <token>` em todas as requisições com `credentials: 'omit'`. Um `401` limpa apenas a sessão; o SQLite local permanece intacto e o app continua funcionando sem conta.
 
 Se a API estiver indisponível, os dados permanecem no dispositivo e a sincronização é tentada novamente na próxima abertura do app.
 
 ### Modelo de dados local
 
-- `app_state`: semana atual, último treino, preferência de som e descanso padrão.
+- `app_state`: semana atual, último treino, preferência de som, descanso padrão, `display_name`, `onboarding_completed` e `active_routine_id`.
 - `workout_sessions`: sessão concluída, duração, cliente e estado de sincronização.
 - `set_logs`: séries concluídas com carga, repetições e tempo sustentado opcionais.
+- `exercises` / `exercise_alternatives`: catálogo local de exercícios e alternativas.
+- `routines` / `routine_exercises`: fichas de treino, ordem dos exercícios, séries e repetições ou tempo por exercício.
 
 ---
 
 ## 🚀 Instalação e Execução Local
+
+### 📲 Download do APK (v1.4.0)
+
+Baixe o APK v1.4.0 diretamente pelo EAS Build: [Download do APK v1.4.0](https://expo.dev/accounts/dferreiradev/projects/isohomeapp/builds/7ffe5d5f-88ef-4b8d-8a28-520e0cf7a3a6).
 
 ### Pré-requisitos
 
@@ -278,7 +305,7 @@ EXPO_PUBLIC_API_URL=https://isohome-api.onrender.com
 | `npm run format:check` | Verifica se o código está formatado                     |
 | `npm test`             | Testes unitários dos utilitários com o Node Test Runner |
 
-Os testes cobrem formatação de tempo/duração, geração do calendário mensal, normalização de métricas, CRUD/alternativas de exercícios, detalhe de sessão (local e remoto), cálculo de recordes pessoais (PR) e progressão por exercício. O CI roda lint e testes em cada push e pull request para `main`.
+Os testes cobrem formatação de tempo/duração, geração do calendário mensal, normalização de métricas, CRUD/alternativas de exercícios, detalhe de sessão (local e remoto), cálculo de recordes pessoais (PR), progressão por exercício e utilitários de fichas (validação, ordenação, modelo padrão e montagem da sessão). O CI roda lint e testes em cada push e pull request para `main`.
 
 ---
 

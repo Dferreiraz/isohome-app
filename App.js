@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   View,
   Text,
@@ -24,6 +24,8 @@ import {
   AlertTriangle,
   RefreshCw,
   Dumbbell,
+  ListChecks,
+  User,
 } from 'lucide-react-native'
 import { Logo } from './src/components/Logo'
 import { ExerciseCard } from './src/components/ExerciseCard'
@@ -32,7 +34,10 @@ import { HistoryModal } from './src/components/HistoryModal'
 import { SessionTimer } from './src/components/SessionTimer'
 import { ExercisesManagerModal } from './src/components/ExercisesManagerModal'
 import { ExerciseProgressionModal } from './src/components/ExerciseProgressionModal'
-import { WORKOUTS, CYCLE_PHASES } from './src/data/workouts'
+import { RoutinesManagerModal } from './src/components/RoutinesManagerModal'
+import { OnboardingModal } from './src/components/OnboardingModal'
+import { AuthModal } from './src/components/AuthModal'
+import { CYCLE_PHASES } from './src/data/workouts'
 import {
   initDatabase,
   getCycleState,
@@ -45,6 +50,16 @@ import {
   updateExercise,
   archiveExercise,
   setAlternatives,
+  listActiveRoutines,
+  getRoutineById,
+  createRoutine,
+  updateRoutine,
+  archiveRoutine,
+  duplicateRoutine,
+  loadDefaultRoutineModel,
+  setDisplayName,
+  setOnboardingCompleted as persistOnboardingCompleted,
+  setActiveRoutineId,
 } from './src/services/database'
 import { updateRemoteWeek } from './src/services/api'
 import {
@@ -53,11 +68,21 @@ import {
   pushExerciseToRemote,
   pushExerciseArchiveToRemote,
   pushExerciseAlternativesToRemote,
+  pushRoutineToRemote,
+  pushRoutineArchiveToRemote,
 } from './src/services/sync'
 import { useAppSettings } from './src/hooks/useAppSettings'
 import { useWorkoutSession } from './src/hooks/useWorkoutSession'
 import { useExerciseProgression } from './src/hooks/useExerciseProgression'
 import { useExerciseProgressionView } from './src/hooks/useExerciseProgressionView'
+import { useAuth } from './src/hooks/useAuth'
+import { shouldShowOnboarding } from './src/utils/onboarding'
+import {
+  DEFAULT_ROUTINE_IDS,
+  buildRoutineSessionExercises,
+  getNextRoutine,
+  getRoutineWorkoutType,
+} from './src/utils/routine'
 import { colors } from './src/theme/colors'
 import { homeStyles as styles } from './src/theme/homeStyles'
 
@@ -77,7 +102,6 @@ export default function App() {
 
 function IsoHomeScreen() {
   const insets = useSafeAreaInsets()
-  const [activeWorkout, setActiveWorkout] = useState('A')
   const [week, setWeek] = useState(1)
   const [historyVisible, setHistoryVisible] = useState(false)
   const [history, setHistory] = useState([])
@@ -88,6 +112,14 @@ function IsoHomeScreen() {
   const [alternativeMap, setAlternativeMap] = useState({})
   const [exerciseSwaps, setExerciseSwaps] = useState({})
   const [progressionRefresh, setProgressionRefresh] = useState(0)
+  const [routines, setRoutines] = useState([])
+  const [activeRoutineId, setActiveRoutineIdState] = useState(null)
+  const activeRoutineIdRef = useRef(null)
+  const [routineManagerVisible, setRoutineManagerVisible] = useState(false)
+  const [routineCreateMode, setRoutineCreateMode] = useState(false)
+  const [onboardingCompleted, setOnboardingCompleted] = useState(null)
+  const [displayName, setDisplayNameState] = useState('')
+  const [authVisible, setAuthVisible] = useState(false)
 
   const {
     soundEnabled,
@@ -98,32 +130,26 @@ function IsoHomeScreen() {
     changeDefaultRest,
   } = useAppSettings()
 
-  const workout = WORKOUTS[activeWorkout]
+  const {
+    user,
+    loading: authLoading,
+    submitting: authSubmitting,
+    error: authError,
+    login: loginAccount,
+    register: registerAccount,
+    logout: logoutAccount,
+    clearError: clearAuthError,
+  } = useAuth()
+
+  const activeRoutine =
+    routines.find((routine) => routine.id === activeRoutineId) ||
+    routines[0] ||
+    null
   const phase = getPhaseForWeek(week)
-
-  const sessionExercises = workout.exercises.map((exercise) => {
-    const swap = exerciseSwaps[exercise.id]
-
-    if (!swap) {
-      return { ...exercise, slotId: exercise.id }
-    }
-
-    return {
-      ...exercise,
-      ...swap,
-      id: swap.id,
-      slotId: exercise.id,
-      sets: swap.defaultSets || exercise.sets,
-      targetLabel: swap.defaultRepsOrTime || exercise.targetLabel,
-      type: swap.isIsometric ? 'isometric' : 'dynamic',
-      targetSeconds: swap.isIsometric
-        ? Number(swap.defaultRepsOrTime) || exercise.targetSeconds
-        : undefined,
-      instructions: swap.notes || exercise.instructions,
-      restSeconds: exercise.restSeconds,
-    }
-  })
-
+  const sessionExercises = buildRoutineSessionExercises(
+    activeRoutine,
+    exerciseSwaps
+  )
   const displayedExerciseIds = sessionExercises.map((exercise) => exercise.id)
   const lastLogs = useExerciseProgression(
     displayedExerciseIds,
@@ -153,12 +179,12 @@ function IsoHomeScreen() {
     saveSession,
   } = useWorkoutSession({
     exercises: sessionExercises,
-    workoutType: activeWorkout,
+    workoutType: getRoutineWorkoutType(activeRoutine),
     weekNumber: week,
     defaultRestSeconds,
   })
 
-  const totalSets = workout.exercises.reduce((acc, ex) => acc + ex.sets, 0)
+  const totalSets = sessionExercises.reduce((acc, ex) => acc + ex.sets, 0)
   const progressPercent =
     totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0
 
@@ -179,6 +205,40 @@ function IsoHomeScreen() {
     return list
   }, [])
 
+  const refreshRoutines = useCallback(async (preferredId = null) => {
+    const summaries = await listActiveRoutines()
+    const fullRoutines = (
+      await Promise.all(summaries.map((summary) => getRoutineById(summary.id)))
+    ).filter(Boolean)
+
+    setRoutines(fullRoutines)
+
+    const currentId = activeRoutineIdRef.current
+    let nextId = null
+
+    if (preferredId && fullRoutines.some((item) => item.id === preferredId)) {
+      nextId = preferredId
+    } else if (
+      currentId &&
+      fullRoutines.some((item) => item.id === currentId)
+    ) {
+      nextId = currentId
+    } else {
+      nextId = fullRoutines[0]?.id ?? null
+    }
+
+    activeRoutineIdRef.current = nextId
+    setActiveRoutineIdState(nextId)
+
+    try {
+      await setActiveRoutineId(nextId)
+    } catch (error) {
+      console.warn('Falha ao salvar a ficha ativa', error)
+    }
+
+    return fullRoutines
+  }, [])
+
   useEffect(() => {
     let isMounted = true
 
@@ -186,18 +246,32 @@ function IsoHomeScreen() {
       try {
         await initDatabase()
         const state = await getCycleState()
+        const settings = await loadSettings()
 
         if (!isMounted) return
 
         setWeek(state.current_week)
-        if (state.last_workout) {
-          setActiveWorkout(state.last_workout === 'A' ? 'B' : 'A')
+        setDisplayNameState(settings.displayName ?? '')
+        setOnboardingCompleted(Boolean(settings.onboardingCompleted))
+
+        let preferredRoutineId = settings.activeRoutineId
+        if (!preferredRoutineId) {
+          if (state.last_workout === 'A') {
+            preferredRoutineId = DEFAULT_ROUTINE_IDS.B
+          } else if (state.last_workout === 'B') {
+            preferredRoutineId = DEFAULT_ROUTINE_IDS.A
+          }
         }
 
-        await loadSettings()
+        await refreshRoutines(preferredRoutineId)
+        if (!isMounted) return
+
         const sessions = await getWorkoutHistory()
+        if (!isMounted) return
         setHistory(sessions)
+
         await loadExerciseCatalog()
+        if (!isMounted) return
 
         try {
           await setAudioModeAsync({ playsInSilentMode: true })
@@ -221,7 +295,7 @@ function IsoHomeScreen() {
     return () => {
       isMounted = false
     }
-  }, [retryTick, loadSettings, loadExerciseCatalog])
+  }, [retryTick, loadSettings, loadExerciseCatalog, refreshRoutines])
 
   const handleRetry = () => {
     setInitError(null)
@@ -238,6 +312,111 @@ function IsoHomeScreen() {
     } catch (error) {
       console.warn('Falha ao atualizar a semana na API', error)
     }
+  }
+
+  const openRoutinesManager = (initialCreate = false) => {
+    setRoutineCreateMode(Boolean(initialCreate))
+    setRoutineManagerVisible(true)
+  }
+
+  const closeRoutinesManager = () => {
+    setRoutineManagerVisible(false)
+    setRoutineCreateMode(false)
+  }
+
+  const handleSelectRoutine = useCallback(
+    async (routineId) => {
+      if (!routineId || routineId === activeRoutineIdRef.current) return
+
+      activeRoutineIdRef.current = routineId
+      setActiveRoutineIdState(routineId)
+      resetSession()
+      setExerciseSwaps({})
+
+      try {
+        await setActiveRoutineId(routineId)
+      } catch (error) {
+        console.warn('Falha ao salvar a ficha ativa', error)
+      }
+    },
+    [resetSession]
+  )
+
+  const handleCreateRoutine = async (input) => {
+    const created = await createRoutine({
+      name: input.name,
+      description: input.description,
+      exercises: input.exercises,
+    })
+
+    resetSession()
+    setExerciseSwaps({})
+    const loaded = await refreshRoutines(created.id)
+    const fullRoutine = loaded.find((item) => item.id === created.id) || created
+    pushRoutineToRemote(fullRoutine)
+    return fullRoutine
+  }
+
+  const handleUpdateRoutine = async (id, input) => {
+    const wasSynced = Boolean(routines.find((item) => item.id === id)?.syncedAt)
+    const updated = await updateRoutine(id, {
+      name: input.name,
+      description: input.description,
+      exercises: input.exercises,
+    })
+
+    resetSession()
+    setExerciseSwaps({})
+    const loaded = await refreshRoutines(id)
+    const fullRoutine = loaded.find((item) => item.id === id) || updated
+    pushRoutineToRemote(fullRoutine, { isUpdate: wasSynced })
+    return fullRoutine
+  }
+
+  const handleArchiveRoutine = async (id) => {
+    await archiveRoutine(id)
+    resetSession()
+    setExerciseSwaps({})
+    await refreshRoutines()
+    pushRoutineArchiveToRemote(id)
+  }
+
+  const handleDuplicateRoutine = async (id) => {
+    const duplicated = await duplicateRoutine(id)
+    await refreshRoutines(activeRoutineIdRef.current)
+    pushRoutineToRemote(duplicated)
+    return duplicated
+  }
+
+  const handleLoadDefaultModel = async () => {
+    await loadDefaultRoutineModel()
+    resetSession()
+    setExerciseSwaps({})
+    const preferred = activeRoutineIdRef.current ? null : DEFAULT_ROUTINE_IDS.A
+    return refreshRoutines(preferred)
+  }
+
+  const persistDisplayName = async (rawName) => {
+    const cleanName = String(rawName ?? '').trim()
+    await setDisplayName(cleanName || null)
+    setDisplayNameState(cleanName)
+  }
+
+  const handleOnboardingDefault = async (rawName) => {
+    await persistDisplayName(rawName)
+    await loadDefaultRoutineModel()
+    resetSession()
+    setExerciseSwaps({})
+    await refreshRoutines(DEFAULT_ROUTINE_IDS.A)
+    await persistOnboardingCompleted(true)
+    setOnboardingCompleted(true)
+  }
+
+  const handleOnboardingCustom = async (rawName) => {
+    await persistDisplayName(rawName)
+    await persistOnboardingCompleted(true)
+    setOnboardingCompleted(true)
+    openRoutinesManager(true)
   }
 
   const handleCreateExercise = async (input) => {
@@ -300,6 +479,7 @@ function IsoHomeScreen() {
     }
 
     try {
+      const currentRoutineId = activeRoutine?.id ?? null
       await saveSession()
       const sessions = await getWorkoutHistory()
       setHistory(sessions)
@@ -307,14 +487,24 @@ function IsoHomeScreen() {
       setProgressionRefresh((prev) => prev + 1)
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
 
-      const nextWorkout = activeWorkout === 'A' ? 'B' : 'A'
-      setActiveWorkout(nextWorkout)
+      const nextRoutine = getNextRoutine(routines, currentRoutineId)
+      if (nextRoutine && nextRoutine.id !== activeRoutineIdRef.current) {
+        activeRoutineIdRef.current = nextRoutine.id
+        setActiveRoutineIdState(nextRoutine.id)
+        try {
+          await setActiveRoutineId(nextRoutine.id)
+        } catch (error) {
+          console.warn('Falha ao salvar a próxima ficha sugerida', error)
+        }
+      }
 
       syncPendingWorkouts()
 
       Alert.alert(
         'Treino finalizado!',
-        `Sessão salva no histórico. Próximo sugerido: Treino ${nextWorkout}.`
+        nextRoutine
+          ? `Sessão salva no histórico. Próximo sugerido: ${nextRoutine.name}.`
+          : 'Sessão salva no histórico.'
       )
     } catch (error) {
       console.warn('Falha ao finalizar o treino', error)
@@ -327,7 +517,6 @@ function IsoHomeScreen() {
       await clearWorkoutHistory()
 
       setWeek(1)
-      setActiveWorkout('A')
       setHistory([])
       resetSession()
       setExerciseSwaps({})
@@ -340,6 +529,12 @@ function IsoHomeScreen() {
       Alert.alert('Erro', 'Não foi possível limpar o histórico.')
     }
   }
+
+  const showOnboarding = shouldShowOnboarding({
+    onboardingCompleted,
+    authVisible,
+  })
+  const hasExercises = sessionExercises.length > 0
 
   return (
     <SafeAreaView
@@ -358,7 +553,7 @@ function IsoHomeScreen() {
       >
         <View style={styles.header}>
           <View style={styles.headerTop}>
-            <Logo size={40} />
+            <Logo size={36} />
             <View style={styles.headerActions}>
               <TouchableOpacity
                 style={styles.iconBtn}
@@ -369,9 +564,9 @@ function IsoHomeScreen() {
                 accessibilityState={{ checked: soundEnabled }}
               >
                 {soundEnabled ? (
-                  <Volume2 size={20} color={colors.textPrimary} />
+                  <Volume2 size={18} color={colors.textPrimary} />
                 ) : (
-                  <VolumeX size={20} color={colors.textSecondary} />
+                  <VolumeX size={18} color={colors.textSecondary} />
                 )}
               </TouchableOpacity>
               <TouchableOpacity
@@ -381,7 +576,7 @@ function IsoHomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Gerenciar exercícios"
               >
-                <Dumbbell size={20} color={colors.textPrimary} />
+                <Dumbbell size={18} color={colors.textPrimary} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconBtn}
@@ -390,12 +585,32 @@ function IsoHomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Abrir histórico de treinos"
               >
-                <History size={20} color={colors.textPrimary} />
+                <History size={18} color={colors.textPrimary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => setAuthVisible(true)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  user
+                    ? `Conta de ${user.name || user.email || 'usuário'}`
+                    : 'Entrar ou criar conta'
+                }
+              >
+                <User
+                  size={18}
+                  color={user ? colors.accent : colors.textPrimary}
+                />
               </TouchableOpacity>
             </View>
           </View>
           <View style={styles.headerMeta}>
-            <Text style={styles.cycleTag}>ABA / BAB • Ciclo de 12 Semanas</Text>
+            <Text style={styles.cycleTag} numberOfLines={1}>
+              {displayName
+                ? `Olá, ${displayName} • Ciclo de 12 semanas`
+                : 'Treinos em casa • Ciclo de 12 semanas'}
+            </Text>
             {sessionStartedAt !== null && (
               <SessionTimer startedAt={sessionStartedAt} />
             )}
@@ -451,73 +666,154 @@ function IsoHomeScreen() {
           </View>
         </View>
 
-        <View style={styles.tabs}>
-          {['A', 'B'].map((key) => {
-            const isActive = activeWorkout === key
-            return (
-              <TouchableOpacity
-                key={key}
-                style={[styles.tab, isActive && styles.tabActive]}
-                onPress={() => setActiveWorkout(key)}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityLabel={WORKOUTS[key].title}
-                accessibilityState={{ selected: isActive }}
-              >
-                <Text
-                  style={[styles.tabText, isActive && styles.tabTextActive]}
-                >
-                  {WORKOUTS[key].title}
+        <View style={styles.routineBar}>
+          {routines.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.routineTabs}
+              contentContainerStyle={styles.routineTabsContent}
+            >
+              {routines.map((routine) => {
+                const isActive = routine.id === activeRoutine?.id
+                return (
+                  <TouchableOpacity
+                    key={routine.id}
+                    style={[
+                      styles.routineTab,
+                      isActive && styles.routineTabActive,
+                    ]}
+                    onPress={() => handleSelectRoutine(routine.id)}
+                    activeOpacity={0.8}
+                    accessibilityRole="tab"
+                    accessibilityLabel={routine.name}
+                    accessibilityState={{ selected: isActive }}
+                  >
+                    <Text
+                      style={[
+                        styles.routineTabText,
+                        isActive && styles.routineTabTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {routine.name}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </ScrollView>
+          ) : (
+            <View style={styles.routineBarSpacer} />
+          )}
+          <TouchableOpacity
+            style={styles.routineManageBtn}
+            onPress={() => openRoutinesManager(false)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Gerenciar fichas de treino"
+          >
+            <ListChecks size={19} color={colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+
+        {activeRoutine ? (
+          <>
+            <View style={styles.progressSection}>
+              <View style={styles.progressHeader}>
+                <Text style={styles.workoutSubtitle}>
+                  {activeRoutine.description ||
+                    `${sessionExercises.length} exercícios • ${totalSets} séries`}
                 </Text>
-              </TouchableOpacity>
-            )
-          })}
-        </View>
+                <Text style={styles.progressText}>
+                  {doneSets}/{totalSets} séries ({progressPercent}%)
+                </Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${progressPercent}%` },
+                  ]}
+                />
+              </View>
+            </View>
 
-        <View style={styles.progressSection}>
-          <View style={styles.progressHeader}>
-            <Text style={styles.workoutSubtitle}>{workout.subtitle}</Text>
-            <Text style={styles.progressText}>
-              {doneSets}/{totalSets} séries ({progressPercent}%)
+            {hasExercises ? (
+              sessionExercises.map((exercise) => (
+                <ExerciseCard
+                  key={exercise.slotId}
+                  exercise={exercise}
+                  completedSets={completedSets[exercise.slotId] || []}
+                  onToggleSet={toggleSet}
+                  setDetails={setDetails[exercise.slotId] || {}}
+                  onChangeSetDetail={changeSetDetail}
+                  onTimerStart={ensureSessionStarted}
+                  onTimerEnd={notifyTimerEnd}
+                  lastLog={lastLogs[exercise.id]}
+                  alternatives={getAlternativesFor(exercise)}
+                  onSwapAlternative={handleSwapAlternative}
+                  onOpenProgression={openProgression}
+                />
+              ))
+            ) : (
+              <View style={styles.emptyRoutineCard}>
+                <Text style={styles.emptyRoutineTitle}>
+                  Ficha sem exercícios
+                </Text>
+                <Text style={styles.emptyRoutineText}>
+                  Adicione exercícios a “{activeRoutine.name}” para começar a
+                  treinar.
+                </Text>
+                <TouchableOpacity
+                  style={styles.emptyRoutineBtn}
+                  onPress={() => openRoutinesManager(false)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Editar ficha ${activeRoutine.name}`}
+                >
+                  <Text style={styles.emptyRoutineBtnText}>Editar ficha</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={[
+                styles.finishBtn,
+                (doneSets === 0 || !hasExercises) && styles.finishBtnDisabled,
+              ]}
+              onPress={handleFinishWorkout}
+              disabled={doneSets === 0 || !hasExercises}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Finalizar ${activeRoutine.name}`}
+              accessibilityState={{
+                disabled: doneSets === 0 || !hasExercises,
+              }}
+            >
+              <CheckCircle2 size={20} color={colors.textPrimary} />
+              <Text style={styles.finishBtnText}>
+                Finalizar {activeRoutine.name}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <View style={styles.emptyRoutineCard}>
+            <Text style={styles.emptyRoutineTitle}>Nenhuma ficha ativa</Text>
+            <Text style={styles.emptyRoutineText}>
+              Crie uma ficha personalizada ou use o modelo pronto com Treino A e
+              Treino B.
             </Text>
+            <TouchableOpacity
+              style={styles.emptyRoutineBtn}
+              onPress={() => openRoutinesManager(false)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir gerenciador de fichas"
+            >
+              <Text style={styles.emptyRoutineBtnText}>Gerenciar fichas</Text>
+            </TouchableOpacity>
           </View>
-          <View style={styles.progressTrack}>
-            <View
-              style={[styles.progressFill, { width: `${progressPercent}%` }]}
-            />
-          </View>
-        </View>
-
-        {sessionExercises.map((exercise) => (
-          <ExerciseCard
-            key={exercise.slotId}
-            exercise={exercise}
-            completedSets={completedSets[exercise.slotId] || []}
-            onToggleSet={toggleSet}
-            setDetails={setDetails[exercise.slotId] || {}}
-            onChangeSetDetail={changeSetDetail}
-            onTimerStart={ensureSessionStarted}
-            onTimerEnd={notifyTimerEnd}
-            lastLog={lastLogs[exercise.id]}
-            alternatives={getAlternativesFor(exercise)}
-            onSwapAlternative={handleSwapAlternative}
-            onOpenProgression={openProgression}
-          />
-        ))}
-
-        <TouchableOpacity
-          style={[styles.finishBtn, doneSets === 0 && styles.finishBtnDisabled]}
-          onPress={handleFinishWorkout}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={`Finalizar treino ${activeWorkout}`}
-          accessibilityState={{ disabled: doneSets === 0 }}
-        >
-          <CheckCircle2 size={20} color={colors.textPrimary} />
-          <Text style={styles.finishBtnText}>
-            Finalizar Treino {activeWorkout}
-          </Text>
-        </TouchableOpacity>
+        )}
       </ScrollView>
 
       {restTimer && (
@@ -557,6 +853,46 @@ function IsoHomeScreen() {
         loading={progressionLoading}
         error={progressionError}
         onClose={closeProgression}
+      />
+
+      {routineManagerVisible && (
+        <RoutinesManagerModal
+          visible
+          routines={routines}
+          activeRoutineId={activeRoutine?.id ?? null}
+          exercises={exerciseCatalog}
+          initialCreate={routineCreateMode}
+          onClose={closeRoutinesManager}
+          onSelectRoutine={handleSelectRoutine}
+          onCreateRoutine={handleCreateRoutine}
+          onUpdateRoutine={handleUpdateRoutine}
+          onArchiveRoutine={handleArchiveRoutine}
+          onDuplicateRoutine={handleDuplicateRoutine}
+          onLoadDefaultModel={handleLoadDefaultModel}
+        />
+      )}
+
+      {showOnboarding && (
+        <OnboardingModal
+          visible
+          initialName={displayName}
+          onCompleteDefault={handleOnboardingDefault}
+          onCreateCustom={handleOnboardingCustom}
+          onOpenAuth={() => setAuthVisible(true)}
+        />
+      )}
+
+      <AuthModal
+        visible={authVisible}
+        user={user}
+        loading={authLoading}
+        submitting={authSubmitting}
+        error={authError}
+        onLogin={loginAccount}
+        onRegister={registerAccount}
+        onLogout={logoutAccount}
+        onClearError={clearAuthError}
+        onClose={() => setAuthVisible(false)}
       />
     </SafeAreaView>
   )

@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '../theme/colors'
 import { formatDate, formatDuration } from '../utils/format'
+import { formatWorkoutTitle } from '../utils/routine'
 import { buildSessionDetail, formatSetMetrics } from '../utils/sessionDetail'
 
 export function SessionDetailModal({
@@ -49,7 +50,7 @@ export function SessionDetailModal({
               <View style={styles.titleInfo}>
                 <Text style={styles.title}>Detalhes do treino</Text>
                 <Text style={styles.subtitle}>
-                  Treino {info.workoutType ?? '—'} • Semana{' '}
+                  {formatWorkoutTitle(info.workoutType)} • Semana{' '}
                   {info.weekNumber ?? '—'}
                 </Text>
               </View>

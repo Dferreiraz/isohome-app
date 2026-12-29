@@ -1,14 +1,18 @@
 import {
   archiveRemoteExercise,
+  archiveRemoteRoutine,
   createRemoteExercise,
+  createRemoteRoutine,
   createRemoteWorkout,
   resetRemote,
   setRemoteExerciseAlternatives,
   updateRemoteExercise,
+  updateRemoteRoutine,
 } from './api'
 import {
   getPendingWorkouts,
   markExerciseSynced,
+  markRoutineSynced,
   markWorkoutSynced,
 } from './database'
 
@@ -81,6 +85,53 @@ export async function pushExerciseAlternativesToRemote(id, alternativeIds) {
     return true
   } catch (error) {
     console.warn('Falha ao sincronizar alternativas do exercício', id, error)
+    return false
+  }
+}
+
+export async function pushRoutineToRemote(
+  routine,
+  { isUpdate = Boolean(routine?.syncedAt) } = {}
+) {
+  if (!routine?.id) return false
+
+  try {
+    if (isUpdate) {
+      try {
+        await updateRemoteRoutine(routine.id, routine)
+      } catch (error) {
+        if (error?.status === 404) {
+          await createRemoteRoutine(routine)
+        } else {
+          throw error
+        }
+      }
+    } else {
+      try {
+        await createRemoteRoutine(routine)
+      } catch (error) {
+        if (error?.status === 409) {
+          await updateRemoteRoutine(routine.id, routine)
+        } else {
+          throw error
+        }
+      }
+    }
+    await markRoutineSynced(routine.id)
+    return true
+  } catch (error) {
+    console.warn('Falha ao sincronizar ficha de treino', routine.id, error)
+    return false
+  }
+}
+
+export async function pushRoutineArchiveToRemote(id) {
+  try {
+    await archiveRemoteRoutine(id)
+    await markRoutineSynced(id)
+    return true
+  } catch (error) {
+    console.warn('Falha ao arquivar ficha na API', id, error)
     return false
   }
 }

@@ -1,6 +1,8 @@
 import { WORKOUTS } from '../../data/workouts'
+import { planLegacyOnboardingMigration } from '../../utils/onboarding'
 import { generateUuid } from '../../utils/uuid'
 import { getDb } from './connection'
+import { seedDefaultRoutines } from './routinesRepository'
 
 async function ensureColumn(db, table, column, definition) {
   const columns = await db.getAllAsync(`PRAGMA table_info(${table})`)
@@ -34,6 +36,14 @@ async function migrateDatabase(db) {
     'default_rest_seconds',
     'INTEGER NOT NULL DEFAULT 60'
   )
+  await ensureColumn(db, 'app_state', 'display_name', 'TEXT')
+  await ensureColumn(
+    db,
+    'app_state',
+    'onboarding_completed',
+    'INTEGER DEFAULT 0'
+  )
+  await ensureColumn(db, 'app_state', 'active_routine_id', 'TEXT')
 
   const missingClientIds = await db.getAllAsync(
     'SELECT id FROM workout_sessions WHERE client_id IS NULL'
@@ -140,9 +150,52 @@ export async function initDatabase() {
       FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE,
       FOREIGN KEY (alternative_id) REFERENCES exercises (id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS routines (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT,
+      synced_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS routine_exercises (
+      routine_id TEXT NOT NULL,
+      exercise_id TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      sets INTEGER,
+      reps_or_time TEXT,
+      PRIMARY KEY (routine_id, exercise_id),
+      FOREIGN KEY (routine_id) REFERENCES routines (id) ON DELETE CASCADE,
+      FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE
+    );
   `)
     await migrateDatabase(db)
     await seedExercises(db)
+
+    const counts = await db.getFirstAsync(
+      `SELECT
+        (SELECT COUNT(*) FROM workout_sessions) AS workout_sessions_count,
+        (SELECT COUNT(*) FROM set_logs) AS set_logs_count,
+        (SELECT COUNT(*) FROM routines) AS routine_count`
+    )
+    const onboardingPlan = planLegacyOnboardingMigration({
+      workoutSessionsCount: counts?.workout_sessions_count,
+      setLogsCount: counts?.set_logs_count,
+      routineCount: counts?.routine_count,
+    })
+
+    if (onboardingPlan.shouldSeedDefaultRoutines) {
+      await seedDefaultRoutines(db)
+    }
+
+    if (onboardingPlan.shouldMarkOnboardingCompleted) {
+      await db.runAsync(
+        'UPDATE app_state SET onboarding_completed = 1 WHERE id = 1'
+      )
+    }
   } catch (error) {
     console.error('Falha ao inicializar o banco de dados', error)
     throw error
