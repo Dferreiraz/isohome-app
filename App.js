@@ -58,7 +58,7 @@ import {
   duplicateRoutine,
   loadDefaultRoutineModel,
   setDisplayName,
-  setOnboardingCompleted,
+  setOnboardingCompleted as persistOnboardingCompleted,
   setActiveRoutineId,
 } from './src/services/database'
 import { updateRemoteWeek } from './src/services/api'
@@ -76,6 +76,7 @@ import { useWorkoutSession } from './src/hooks/useWorkoutSession'
 import { useExerciseProgression } from './src/hooks/useExerciseProgression'
 import { useExerciseProgressionView } from './src/hooks/useExerciseProgressionView'
 import { useAuth } from './src/hooks/useAuth'
+import { shouldShowOnboarding } from './src/utils/onboarding'
 import {
   DEFAULT_ROUTINE_IDS,
   buildRoutineSessionExercises,
@@ -407,13 +408,13 @@ function IsoHomeScreen() {
     resetSession()
     setExerciseSwaps({})
     await refreshRoutines(DEFAULT_ROUTINE_IDS.A)
-    await setOnboardingCompleted(true)
+    await persistOnboardingCompleted(true)
     setOnboardingCompleted(true)
   }
 
   const handleOnboardingCustom = async (rawName) => {
     await persistDisplayName(rawName)
-    await setOnboardingCompleted(true)
+    await persistOnboardingCompleted(true)
     setOnboardingCompleted(true)
     openRoutinesManager(true)
   }
@@ -529,7 +530,10 @@ function IsoHomeScreen() {
     }
   }
 
-  const showOnboarding = onboardingCompleted === false && !authVisible
+  const showOnboarding = shouldShowOnboarding({
+    onboardingCompleted,
+    authVisible,
+  })
   const hasExercises = sessionExercises.length > 0
 
   return (

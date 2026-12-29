@@ -245,6 +245,10 @@ Se a API estiver indisponível, os dados permanecem no dispositivo e a sincroniz
 
 ## 🚀 Instalação e Execução Local
 
+### 📲 Download do APK (v1.4.0)
+
+Baixe o APK v1.4.0 diretamente pelo EAS Build: [Download do APK v1.4.0](https://expo.dev/accounts/dferreiradev/projects/isohomeapp/builds/7ffe5d5f-88ef-4b8d-8a28-520e0cf7a3a6).
+
 ### Pré-requisitos
 
 - [Node.js](https://nodejs.org/) **>= 20**

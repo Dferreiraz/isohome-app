@@ -1,4 +1,5 @@
 import { WORKOUTS } from '../../data/workouts'
+import { planLegacyOnboardingMigration } from '../../utils/onboarding'
 import { generateUuid } from '../../utils/uuid'
 import { getDb } from './connection'
 import { seedDefaultRoutines } from './routinesRepository'
@@ -90,23 +91,6 @@ export async function initDatabase() {
   try {
     const db = await getDb()
 
-    const existingAppState = await db.getFirstAsync(
-      `SELECT name FROM sqlite_master
-        WHERE type = 'table' AND name = 'app_state'`
-    )
-    let isLegacyUpgrade = false
-
-    if (existingAppState) {
-      const existingColumns = await db.getAllAsync(
-        'PRAGMA table_info(app_state)'
-      )
-      isLegacyUpgrade =
-        existingColumns.length > 0 &&
-        !existingColumns.some(
-          (column) => column.name === 'onboarding_completed'
-        )
-    }
-
     await db.execAsync(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -191,13 +175,23 @@ export async function initDatabase() {
     await migrateDatabase(db)
     await seedExercises(db)
 
-    if (isLegacyUpgrade) {
-      const routineCount = await db.getFirstAsync(
-        'SELECT COUNT(*) AS total FROM routines'
-      )
-      if ((routineCount?.total ?? 0) === 0) {
-        await seedDefaultRoutines(db)
-      }
+    const counts = await db.getFirstAsync(
+      `SELECT
+        (SELECT COUNT(*) FROM workout_sessions) AS workout_sessions_count,
+        (SELECT COUNT(*) FROM set_logs) AS set_logs_count,
+        (SELECT COUNT(*) FROM routines) AS routine_count`
+    )
+    const onboardingPlan = planLegacyOnboardingMigration({
+      workoutSessionsCount: counts?.workout_sessions_count,
+      setLogsCount: counts?.set_logs_count,
+      routineCount: counts?.routine_count,
+    })
+
+    if (onboardingPlan.shouldSeedDefaultRoutines) {
+      await seedDefaultRoutines(db)
+    }
+
+    if (onboardingPlan.shouldMarkOnboardingCompleted) {
       await db.runAsync(
         'UPDATE app_state SET onboarding_completed = 1 WHERE id = 1'
       )
